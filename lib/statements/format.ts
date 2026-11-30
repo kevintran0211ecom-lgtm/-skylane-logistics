@@ -55,3 +55,25 @@ export const transferNote = (s: string) =>
  * tự nhập số tiền và nội dung chuyển khoản (mã bảng kê) như ghi trên hóa đơn.
  */
 export const BANK_QR_PAYLOAD = "00020101021238540010A00000072701240006970426011038120420030208QRIBFTTA530370454005802VN62150107NPS686908006304e593";
+
+// -----------------------------------------------------------------------------
+// Quá hạn: số ngày từ ngày tạo bảng kê đến hôm nay (giờ Asia/Saigon),
+// chỉ tính khi bảng kê còn hiệu lực và công nợ là "xuất bảng kê" / "Thanh toán 1 phần".
+// -----------------------------------------------------------------------------
+export const OVERDUE_DEBT_STATUSES = ["xuất bảng kê", "Thanh toán 1 phần"] as const;
+
+const saigonDay = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Saigon" }).format(d);
+const dayNumber = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 86_400_000;
+
+/** null = không tính quá hạn (đã thanh toán / đã hủy) */
+export function overdueDays(s: { issuedAt: string | Date; debtStatus: string; status: string }, now: Date = new Date()): number | null {
+  if (s.status !== "ACTIVE" || !(OVERDUE_DEBT_STATUSES as readonly string[]).includes(s.debtStatus)) return null;
+  const issued = saigonDay(typeof s.issuedAt === "string" ? new Date(s.issuedAt) : s.issuedAt);
+  return Math.max(0, dayNumber(saigonDay(now)) - dayNumber(issued));
+}
+
+/** Nhãn & mức cảnh báo: ≤ 15 ngày bình thường, 16–30 ngày cảnh báo, > 30 ngày nghiêm trọng */
+export function overdueLabel(days: number | null): { text: string; tone: "none" | "normal" | "warning" | "danger" } {
+  if (days === null) return { text: "—", tone: "none" };
+  return { text: days === 0 ? "Trong ngày" : `${days} ngày`, tone: days > 30 ? "danger" : days > 15 ? "warning" : "normal" };
+}

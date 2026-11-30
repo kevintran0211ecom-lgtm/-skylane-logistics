@@ -8,6 +8,9 @@ import { DataTable, type ColumnMeta } from "@/components/data-table";
 import { Badge } from "@/components/ui/misc";
 import type { StatementRow } from "@/lib/statements/service";
 import { formatMoney } from "@/lib/utils";
+import { overdueDays, overdueLabel } from "@/lib/statements/format";
+
+const OVERDUE_TONE = { none: "text-muted-foreground", normal: "", warning: "font-medium text-amber-700", danger: "font-semibold text-red-600" } as const;
 
 const dt = (s: string) => new Date(s).toLocaleString("vi-VN", { timeZone: "Asia/Saigon", dateStyle: "short", timeStyle: "short" });
 
@@ -26,6 +29,19 @@ export function StatementsTable(props: { rows: StatementRow[]; total: number; pa
       { header: "Tên bảng kê", meta: { sortKey: "name" } satisfies ColumnMeta, cell: ({ row: { original: s } }) => <span className="max-w-80 truncate">{s.name}</span> },
       { header: "Khách hàng", meta: { sortKey: "customerCode" } satisfies ColumnMeta, accessorKey: "customerCode" },
       { header: "Ngày tạo", meta: { sortKey: "issuedAt" } satisfies ColumnMeta, cell: ({ row: { original: s } }) => <span className="whitespace-nowrap tabular-nums">{dt(s.issuedAt)}</span> },
+      {
+        id: "overdue",
+        header: "Quá hạn",
+        meta: { sortKey: "overdue", align: "right" } satisfies ColumnMeta,
+        cell: ({ row: { original: s } }) => {
+          const o = overdueLabel(overdueDays(s));
+          return (
+            <span className={`whitespace-nowrap tabular-nums ${OVERDUE_TONE[o.tone]}`} title="Tính từ ngày tạo bảng kê đến hôm nay, khi công nợ còn “xuất bảng kê” hoặc “Thanh toán 1 phần”">
+              {o.text}
+            </span>
+          );
+        },
+      },
       { header: "Số đơn", meta: { sortKey: "orderCount", align: "right" } satisfies ColumnMeta, cell: ({ row: { original: s } }) => <span className="tabular-nums">{s.orderCount}</span> },
       {
         header: "Tổng tiền",

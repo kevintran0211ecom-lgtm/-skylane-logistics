@@ -220,7 +220,7 @@ export async function cancelStatement(id: number, reason: string | null) {
 // =============================================================================
 // Truy vấn
 // =============================================================================
-export const STATEMENT_SORT_KEYS = ["statementNo", "name", "customerCode", "issuedAt", "orderCount", "totalAmount", "paidAmount", "balanceAmount", "debtStatus", "status"] as const;
+export const STATEMENT_SORT_KEYS = ["statementNo", "name", "customerCode", "issuedAt", "orderCount", "totalAmount", "paidAmount", "balanceAmount", "debtStatus", "status", "overdue"] as const;
 export type StatementSortKey = (typeof STATEMENT_SORT_KEYS)[number];
 
 /**
@@ -260,7 +260,9 @@ export async function listStatements(f: {
     f.status ? eq(statements.status, f.status) : undefined,
     f.saleUserId ? eq(customers.saleUserId, f.saleUserId) : undefined,
   );
-  const sortCol = f.sort ? statements[f.sort] : null;
+  // Quá hạn = now − ngày tạo, chỉ khi còn hiệu lực & công nợ "xuất bảng kê"/"Thanh toán 1 phần" (khác → null, xếp cuối)
+  const overdueCol = sql`case when ${statements.status} = 'ACTIVE' and ${statements.debtStatus} in ('xuất bảng kê', 'Thanh toán 1 phần') then now() - ${statements.issuedAt} end`;
+  const sortCol = !f.sort ? null : f.sort === "overdue" ? overdueCol : statements[f.sort];
   const order = sortCol ? [f.dir === "asc" ? sql`${sortCol} asc nulls last` : sql`${sortCol} desc nulls last`, desc(statements.id)] : [desc(statements.issuedAt), desc(statements.id)];
   const [rows, [{ count }]] = await Promise.all([
     db
