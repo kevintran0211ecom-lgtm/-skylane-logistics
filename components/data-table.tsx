@@ -151,6 +151,7 @@ export function DataTable<T>({
                 return (
                   <TH
                     key={h.id}
+                    data-col={h.column.id}
                     style={{ width: meta?.width, ...stick(h.column.id, true).style }}
                     className={cn(meta?.align === "right" && "text-right", stick(h.column.id, true).className)}
                     aria-sort={active ? (curDir === "asc" ? "ascending" : "descending") : undefined}
@@ -192,6 +193,7 @@ export function DataTable<T>({
                 {row.getVisibleCells().map((cell) => (
                   <TD
                     key={cell.id}
+                    data-col={cell.column.id}
                     style={stick(cell.column.id).style}
                     className={cn((cell.column.columnDef.meta as ColumnMeta | undefined)?.align === "right" && "text-right", stick(cell.column.id).className)}
                   >

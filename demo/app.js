@@ -1145,9 +1145,9 @@ const CPM = {
 const colAt = (target) => { const td = target?.closest?.("td,th"), tbl = td?.closest("table"); return (td && tbl?.tHead?.rows[0]?.cells[td.cellIndex]?.dataset.col) || "bill"; };
 const lc1 = (t) => t.split(" ").map((w) => (w.length > 1 && w[1] === w[1].toUpperCase() && /[A-Z]/.test(w[1]) ? w : w.toLowerCase())).join(" "); // "Mã KH" → "mã KH"
 const cpVal = (v) => (v === null || v === undefined || v === "–" ? "" : String(v));
-function openRowMenu(x, y, rowId, colKey = "bill") {
+function openRowMenu(x, y, rowId, colKey = "bill", page = current()) {
   closeCopyMenu();
-  const page = current(), cfg = CPM[page]; if (!cfg) return;
+  const cfg = CPM[page]; if (!cfg) return;
   const col = cfg.cols[colKey] ? colKey : "bill", [label, get] = cfg.cols[col], row = rowId ? cfg.find(rowId) : null, sel = cfg.sel();
   const cur = row ? cpVal(get(row)) : "";
   ui.cpm = { page, rowId, col };
@@ -2105,6 +2105,7 @@ const A = {
     if (pg === "don-hang") { ui.orders.sel.clear(); oSelSync(); }
     else if (pg === "tao-bang-ke") { ui.stNew.sel = new Set(); render(); }
     else if (pg === "don-du-bao") { ui.drafts.sel.clear(); render(); }
+    else if (pg === "kh-van-don") { ui.pq.sel = new Set(); render(); }
     toast("Đã bỏ chọn tất cả.");
   },
   "cpm-row": () => cpmRun("row"), "cpm-sel": () => cpmRun("sel"), "cpm-both": () => cpmRun("both"),

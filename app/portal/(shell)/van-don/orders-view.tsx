@@ -3,9 +3,11 @@
 import Link from "next/link";
 import { useActionState, useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import type { ColumnDef } from "@tanstack/react-table";
-import { Download, Pencil, Search, X } from "lucide-react";
+import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
+import { ChevronDown, Copy, Download, Pencil, Search, X } from "lucide-react";
+import { boxAt, colFromEvent, CopyBox, type CopyBoxState } from "@/components/copy-box";
 import { DataTable } from "@/components/data-table";
+import type { CopyColumns } from "@/lib/copy-box";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/form";
@@ -21,6 +23,8 @@ import { PORTAL_STATUS_TONE } from "../status-tone";
 
 type Filter = { tab?: PortalTab; q: string; from?: string; to?: string };
 type Opened = { row: PortalOrderRow; editable: boolean; values: Record<string, string>; packages: { lengthCm: string; widthCm: string; heightCm: string; actualWeight: string }[] };
+
+const rowKey = (o: PortalOrderRow) => `${o.kind}-${o.id}`;
 
 const dtVi = (iso: string | null) =>
   iso ? new Date(iso).toLocaleString("vi-VN", { timeZone: "Asia/Saigon", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }) : "–";
@@ -63,6 +67,55 @@ export function PortalOrdersView(props: {
   };
   const isDraftTab = filter.tab === "CHO_XAC_NHAN" || filter.tab === "DA_LOAI";
 
+  // ---- Chọn dòng (giữ qua các trang) + hộp công cụ sao chép — giống hệt bản nội bộ
+  const [selected, setSelected] = useState<RowSelectionState>({});
+  const [picked, setPicked] = useState<Record<string, PortalOrderRow>>({});
+  const onSelect = (s: RowSelectionState) => {
+    setPicked((prev) => {
+      const next: Record<string, PortalOrderRow> = {};
+      for (const k of Object.keys(s)) if (s[k]) next[k] = props.rows.find((r) => rowKey(r) === k) ?? prev[k];
+      return next;
+    });
+    setSelected(s);
+  };
+  const clearSelection = () => (setSelected({}), setPicked({}));
+  // Dòng đã chọn: theo thứ tự đang hiển thị, rồi các dòng đã chọn ở trang khác
+  const pickedRows = useMemo(() => {
+    const keys = Object.keys(selected).filter((k) => selected[k]);
+    const onPage = props.rows.filter((r) => keys.includes(rowKey(r)));
+    return [...onPage, ...keys.filter((k) => !onPage.some((r) => rowKey(r) === k)).map((k) => picked[k]).filter(Boolean)];
+  }, [selected, picked, props.rows]);
+  const [box, setBox] = useState<CopyBoxState<PortalOrderRow> | null>(null);
+  const closeBox = useCallback(() => setBox(null), []);
+  const copy = async (text: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setNotice({ tone: "success", text: `Đã sao chép ${what}.` });
+    } catch {
+      setNotice({ tone: "danger", text: "Trình duyệt chặn sao chép — hãy cho phép quyền clipboard." });
+    }
+  };
+  /** Cột sao chép được — khóa trùng với id cột của bảng; chỉ trường khách được thấy */
+  const copyCols = useMemo<CopyColumns<PortalOrderRow>>(
+    () => ({
+      bill: { label: "Mã vận đơn", get: (o) => o.billCode },
+      tracking: { label: "Tracking", get: (o) => o.trackingNumber },
+      route: { label: "Tuyến", get: (o) => o.routeCode },
+      iso2: { label: "Điểm đến", get: (o) => o.destinationIso2 },
+      status: { label: "Trạng thái", get: (o) => o.status },
+      date: { label: isDraftTab ? "Ngày gửi đơn" : "Ngày gửi hàng", get: (o) => (o.kind === "draft" ? dtVi(o.date) : viDate(o.date)) },
+      receiver: { label: "Người nhận", get: (o) => o.receiverName },
+      pkgs: { label: "Số kiện", get: (o) => o.packageCount },
+      actual: { label: "Cân thực", get: (o) => formatKg(o.actualWeight) },
+      vol: { label: "Cân quy đổi", get: (o) => formatKg(o.volumetricWeight) },
+      billed: { label: "Cân tính phí", get: (o) => formatKg(o.billedWeight) },
+      amount: { label: "Thành tiền", get: (o) => (o.totalAmount === null ? "" : formatMoney(o.totalAmount)) },
+      debt: { label: "Công nợ", get: (o) => o.debtStatus },
+      note: { label: "Lý do", get: (o) => o.note },
+    }),
+    [isDraftTab],
+  );
+
   const open = useCallback(async (row: PortalOrderRow) => {
     setLoading(`${row.kind}-${row.id}`);
     const r = await getPortalOrderAction(row.kind, row.id);
@@ -74,25 +127,27 @@ export function PortalOrdersView(props: {
   const columns = useMemo<ColumnDef<PortalOrderRow, unknown>[]>(
     () => [
       {
+        id: "bill",
         header: "Mã vận đơn",
-        meta: { width: 150 },
+        meta: { width: 130 },
         cell: ({ row: { original: o } }) => (
           <button type="button" onClick={() => open(o)} className="text-left font-medium text-primary hover:underline" disabled={loading !== null}>
             {o.billCode}
-            {o.trackingNumber && <span className="block text-xs font-normal text-muted-foreground">{o.trackingNumber}</span>}
           </button>
         ),
       },
-      { header: "Tuyến", accessorKey: "routeCode" },
-      { header: "Điểm đến", accessorKey: "destinationIso2" },
-      { header: "Trạng thái", cell: ({ row: { original: o } }) => <Badge tone={PORTAL_STATUS_TONE[o.status] ?? "muted"}>{o.status}</Badge> },
+      { id: "tracking", header: "Tracking", cell: ({ row: { original: o } }) => <span className="font-mono text-xs whitespace-nowrap">{o.trackingNumber ?? ""}</span> },
+      { id: "route", header: "Tuyến", accessorKey: "routeCode" },
+      { id: "iso2", header: "Điểm đến", accessorKey: "destinationIso2" },
+      { id: "status", header: "Trạng thái", cell: ({ row: { original: o } }) => <Badge tone={PORTAL_STATUS_TONE[o.status] ?? "muted"}>{o.status}</Badge> },
       {
+        id: "date",
         header: isDraftTab ? "Ngày gửi đơn" : "Ngày gửi hàng",
         cell: ({ row: { original: o } }) => <span className="whitespace-nowrap tabular-nums">{o.kind === "draft" ? dtVi(o.date) : viDate(o.date)}</span>,
       },
-      { header: "Người nhận", cell: ({ row: { original: o } }) => <span className="block max-w-40 truncate">{o.receiverName ?? "–"}</span> },
-      { header: "Số kiện", meta: { align: "right" }, cell: ({ row: { original: o } }) => <span className="tabular-nums">{o.packageCount}</span> },
-      { header: "Cân thực", meta: { align: "right" }, cell: ({ row: { original: o } }) => <span className="tabular-nums">{formatKg(o.actualWeight)}</span> },
+      { id: "receiver", header: "Người nhận", cell: ({ row: { original: o } }) => <span className="block max-w-40 truncate">{o.receiverName ?? "–"}</span> },
+      { id: "pkgs", header: "Số kiện", meta: { align: "right" }, cell: ({ row: { original: o } }) => <span className="tabular-nums">{o.packageCount}</span> },
+      { id: "actual", header: "Cân thực", meta: { align: "right" }, cell: ({ row: { original: o } }) => <span className="tabular-nums">{formatKg(o.actualWeight)}</span> },
       ...(isDraftTab
         ? [
             {
@@ -103,10 +158,10 @@ export function PortalOrdersView(props: {
             } satisfies ColumnDef<PortalOrderRow, unknown>,
           ]
         : ([
-            { header: "Quy đổi", meta: { align: "right" }, cell: ({ row: { original: o } }) => <span className="tabular-nums">{formatKg(o.volumetricWeight)}</span> },
-            { header: "Tính phí", meta: { align: "right" }, cell: ({ row: { original: o } }) => <span className="font-medium tabular-nums">{formatKg(o.billedWeight)}</span> },
-            { header: "Thành tiền", meta: { align: "right" }, cell: ({ row: { original: o } }) => <span className="font-semibold tabular-nums">{formatMoney(o.totalAmount)}</span> },
-            { header: "Công nợ", cell: ({ row: { original: o } }) => <span className="whitespace-nowrap text-xs">{o.debtStatus}</span> },
+            { id: "vol", header: "Quy đổi", meta: { align: "right" }, cell: ({ row: { original: o } }) => <span className="tabular-nums">{formatKg(o.volumetricWeight)}</span> },
+            { id: "billed", header: "Tính phí", meta: { align: "right" }, cell: ({ row: { original: o } }) => <span className="font-medium tabular-nums">{formatKg(o.billedWeight)}</span> },
+            { id: "amount", header: "Thành tiền", meta: { align: "right" }, cell: ({ row: { original: o } }) => <span className="font-semibold tabular-nums">{formatMoney(o.totalAmount)}</span> },
+            { id: "debt", header: "Công nợ", cell: ({ row: { original: o } }) => <span className="whitespace-nowrap text-xs">{o.debtStatus}</span> },
           ] satisfies ColumnDef<PortalOrderRow, unknown>[])),
       {
         id: "edit",
@@ -166,6 +221,26 @@ export function PortalOrdersView(props: {
           </Link>
         )}
         <div className="flex-1" />
+        {pickedRows.length > 0 && (
+          <span className="inline-flex h-9 items-center gap-2 text-sm text-muted-foreground">
+            Đã chọn <b className="text-foreground">{pickedRows.length}</b>
+            <Button type="button" variant="ghost" size="sm" onClick={clearSelection}>
+              Bỏ chọn
+            </Button>
+          </span>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          title="Hoặc nhấp chuột phải vào một ô"
+          onClick={(e) => {
+            e.stopPropagation();
+            const r = e.currentTarget.getBoundingClientRect();
+            setBox(boxAt<PortalOrderRow>(r.left, r.bottom + 4, null, "bill"));
+          }}
+        >
+          <Copy /> Sao chép <ChevronDown />
+        </Button>
         {!isDraftTab && (
           <a href={exportHref} className="inline-flex h-9 items-center gap-1 rounded-md border px-3 text-sm hover:bg-accent" title="Tải các vận đơn theo bộ lọc đang xem">
             <Download className="size-4" /> Tải Excel
@@ -187,6 +262,11 @@ export function PortalOrdersView(props: {
         pageSize={props.pageSize}
         empty={isDraftTab ? "Không có đơn." : "Chưa có vận đơn phù hợp."}
         freeze={1}
+        selection={{ getRowId: rowKey, selected, onChange: onSelect }}
+        onRowContextMenu={(row, e) => {
+          e.preventDefault();
+          setBox(boxAt(e.clientX, e.clientY, row, colFromEvent(e)));
+        }}
         footer={
           props.totals && props.totals.orders > 0 ? (
             <span className="text-sm">
@@ -195,6 +275,21 @@ export function PortalOrdersView(props: {
             </span>
           ) : undefined
         }
+      />
+
+      <p className="mt-2 text-xs text-muted-foreground">
+        Nhấp chuột phải vào một ô để sao chép giá trị cột đó (dòng này / các dòng đã chọn / mã đơn &amp; tracking) · tích ô đầu dòng để chọn nhiều đơn.
+      </p>
+
+      <CopyBox
+        state={box}
+        onClose={closeBox}
+        columns={copyCols}
+        selected={pickedRows}
+        billOf={(o) => o.billCode}
+        trackingOf={(o) => o.trackingNumber}
+        onCopy={copy}
+        onClear={clearSelection}
       />
 
       <Dialog
