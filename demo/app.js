@@ -987,7 +987,6 @@ function vOrders() {
   const picked = S.orders.filter((o) => f.sel.has(o.id));
   const filtered = !!(f.q || f.from || f.to || f.status || f.cust || f.asg || f.iso2);
   const scoped = S.orders.filter((o) => inScope(o.customer));
-  const qsel = (k, label, opts, w) => `<select class="inp osel" data-c="o-quick" data-k="${k}" title="${label}" aria-label="${label}" style="width:${w}px;${f[k] ? "border-color:var(--accent);background:var(--soft);font-weight:500" : "color:var(--muted)"}"><option value="">${label}: Tất cả</option>${opts.map(([v, t]) => `<option value="${esc(v)}" ${f[k] === v ? "selected" : ""}>${esc(t)}</option>`).join("")}</select>`;
   const custOpts = S.customers.filter((c) => inScope(c.code)).map((c) => [c.code, `${c.code} — ${c.name}`]);
   const asgOpts = [...new Set([...S.routes.map((r) => r.code), ...scoped.map((o) => o.assigned || o.route)])].sort().map((r) => { const x = S.routes.find((y) => y.code === r); return [r, x ? `${r} · ${x.supplier} · ${x.service}` : r]; });
   const isoOpts = [...new Set(scoped.map((o) => o.iso2).filter(Boolean))].sort().map((c) => [c, ISO_NAME[c] ? `${c} — ${ISO_NAME[c]}` : c]);
@@ -998,7 +997,7 @@ function vOrders() {
     <textarea class="inp" id="o-q" rows="${Math.min(6, Math.max(1, f.q.split("\n").length))}" title="Mã vận đơn / tracking / khách hàng — dán nhiều mã, mỗi dòng 1 mã (Ctrl+Enter để tìm)" style="width:220px;height:auto;min-height:32px;padding:6px 8px;font-family:ui-monospace,monospace;font-size:12px;resize:vertical;line-height:1.35" placeholder="Mã vận đơn / tracking / KH">${esc(f.q)}</textarea>
     <select class="inp osel" id="o-df" style="width:140px" title="Tra cứu thời gian theo">${Object.entries(DATE_FIELDS).map(([k, v]) => `<option value="${k}" ${f.df === k ? "selected" : ""}>${v}</option>`).join("")}</select><input class="inp osel" type="date" id="o-from" value="${f.from}" style="width:128px" aria-label="Từ ngày" title="Từ ngày"><input class="inp osel" type="date" id="o-to" value="${f.to}" style="width:128px" aria-label="Đến ngày" title="Đến ngày">
     <button class="btn o sm" style="height:32px" data-a="o-search">🔍 Tìm</button>
-    ${combo("o-cust", "Khách hàng", custOpts, f.cust, 190, qset("cust"))}${combo("o-asg", "Tuyến chỉ định", asgOpts, f.asg, 175, qset("asg"))}${combo("o-iso2", "Điểm đến", isoOpts, f.iso2, 135, qset("iso2"))}${`<select class="inp osel ${f.status ? `tsel tn-${STATUS_TONE[f.status]}` : ""}" data-c="o-quick" data-k="status" title="Trạng thái" aria-label="Trạng thái" style="width:140px;${f.status ? "" : "color:var(--muted)"}"><option value="">Trạng thái: Tất cả</option>${STATUSES.map((x) => `<option value="${esc(x)}" ${f.status === x ? "selected" : ""}>● ${esc(x)}</option>`).join("")}</select>`}
+    ${combo("o-cust", "Khách hàng", custOpts, f.cust, 190, qset("cust"))}${combo("o-asg", "Tuyến chỉ định", asgOpts, f.asg, 175, qset("asg"))}${combo("o-iso2", "Điểm đến", isoOpts, f.iso2, 135, qset("iso2"))}
     ${filtered ? `<button class="btn g sm" style="height:32px" data-a="o-clear">✕ Xóa lọc</button>` : ""}
   </div>
   ${missing.length ? `<div class="card mb-2 px-3 py-2 text-sm" style="border-color:#d97706;color:#b45309">Không tìm thấy ${missing.length} mã: <span style="font-family:ui-monospace,monospace">${esc(missing.join(", "))}</span></div>` : ""}
