@@ -3,41 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BadgeDollarSign, BookOpenText, FileSpreadsheet, History, Inbox, LayoutDashboard, LogOut, Package, Receipt, Route, Scale, ShieldCheck, Tags, Users } from "lucide-react";
+import { LogOut } from "lucide-react";
+import { NAV, navItemFor } from "./nav";
 import { signOut } from "@/lib/auth/actions";
 import { can, ROLE_LABEL, ROUTE_PERMISSION, type Role } from "@/lib/auth/permissions";
 import { cn } from "@/lib/utils";
 
-const NAV = [
-  {
-    group: "Vận hành",
-    items: [
-      { href: "/dashboard", label: "Tổng quan", icon: LayoutDashboard },
-      { href: "/don-du-bao", label: "Đơn hàng dự báo", icon: Inbox },
-      { href: "/don-hang", label: "Vận đơn", icon: Package },
-      { href: "/bao-gia", label: "Tra cứu giá gốc", icon: Scale },
-      { href: "/gia-ban", label: "Tra cứu giá bán", icon: BadgeDollarSign },
-    ],
-  },
-  {
-    group: "Tài chính",
-    items: [
-      { href: "/bang-ke", label: "Bảng kê", icon: FileSpreadsheet },
-      { href: "/doi-soat", label: "Đối soát thu tiền", icon: Receipt },
-    ],
-  },
-  {
-    group: "Danh mục",
-    items: [
-      { href: "/khach-hang", label: "Khách hàng", icon: Users },
-      { href: "/nhom-gia", label: "Nhóm giá", icon: Tags },
-      { href: "/tuyen", label: "Tuyến vận chuyển", icon: Route },
-      { href: "/bang-gia", label: "Kho bảng giá", icon: BookOpenText },
-      { href: "/nguoi-dung", label: "Người dùng & quyền", icon: ShieldCheck },
-      { href: "/nhat-ky", label: "Nhật ký thao tác", icon: History },
-    ],
-  },
-];
+
 
 export function AppSidebar({ user }: { user: { fullName: string; email: string; role: Role } }) {
   const pathname = usePathname();
@@ -58,7 +30,7 @@ export function AppSidebar({ user }: { user: { fullName: string; email: string; 
             <div key={g.group}>
               <p className="mb-1 px-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{g.group}</p>
               {items.map((it) => {
-                const active = pathname === it.href || pathname.startsWith(`${it.href}/`);
+                const active = navItemFor(pathname)?.href === it.href;
                 const Icon = it.icon;
                 return (
                   <Link

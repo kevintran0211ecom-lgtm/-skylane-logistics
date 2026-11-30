@@ -6,12 +6,14 @@ import { usePathname, useRouter } from "next/navigation";
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import { Boxes, ChevronDown, Copy, Download, FileSpreadsheet, Inbox, Lock, PencilLine, Search, X } from "lucide-react";
 import { DataTable, type ColumnMeta } from "@/components/data-table";
+import { StatusTabs } from "@/components/status-tabs";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input, NativeSelect, Textarea } from "@/components/ui/form";
 import { Alert, Badge } from "@/components/ui/misc";
 import type { OrderRow } from "@/lib/orders/queries";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/orders/schemas";
+import { STATUS_TONE } from "@/lib/orders/status-tone";
 import { DATE_FIELDS, type OrderListFilter } from "@/lib/orders/filters";
 import type { OrderEditField } from "@/lib/orders/edit";
 import { sumOrders, type OrderTotals } from "@/lib/orders/totals";
@@ -30,13 +32,7 @@ import type { BulkField } from "@/lib/orders/schemas";
 export type RouteOption = { code: string; name: string; serviceType: string };
 export type CustomerOption = { code: string; name: string; hasSync: boolean; sheetUrl?: string | null };
 
-export const STATUS_TONE: Record<OrderStatus, "muted" | "info" | "warning" | "success" | "danger"> = {
-  "Phát sinh": "muted",
-  "Đã nhận kho": "info",
-  "Đã xuất hàng": "warning",
-  "Đã giao hàng": "success",
-  Hoàn: "danger",
-};
+export { STATUS_TONE };
 
 const dtVi = (s: string | null) => (s ? new Date(s).toLocaleString("vi-VN", { timeZone: "Asia/Saigon", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
 
@@ -248,17 +244,17 @@ export function OrdersView(props: {
 
   return (
     <>
-      <nav className="mb-3 flex flex-wrap gap-1 border-b" aria-label="Lọc theo trạng thái">
-        {[undefined, ...ORDER_STATUSES].map((s) => (
-          <Link
-            key={s ?? "all"}
-            href={href({ status: s })}
-            className={cn("-mb-px border-b-2 px-3 py-2 text-sm transition-colors", filter.status === s ? "border-primary font-medium text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}
-          >
-            {s ?? "Tất cả"} <span className="text-xs tabular-nums">({((s ? props.counts[s] : all) ?? 0).toLocaleString("vi-VN")})</span>
-          </Link>
-        ))}
-      </nav>
+      <StatusTabs
+        className="mb-3"
+        items={[undefined, ...ORDER_STATUSES].map((st) => ({
+          key: st ?? "all",
+          label: st ?? "Tất cả",
+          count: (st ? props.counts[st] : all) ?? 0,
+          tone: st ? STATUS_TONE[st] : "all",
+          href: href({ status: st }),
+          active: filter.status === st,
+        }))}
+      />
 
       {/* ---- Tìm nhiều mã + tra cứu thời gian ---- */}
       <form

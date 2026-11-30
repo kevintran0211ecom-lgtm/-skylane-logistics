@@ -1,56 +1,62 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
+/* Chế độ tối tự theo cài đặt máy (giống bản chạy thử) — dùng biến thể dark mặc định của Tailwind (prefers-color-scheme) */
 
+/* Bảng màu SkyLane — đồng bộ với bản chạy thử (demo/template.html) */
 :root {
+  color-scheme: light dark;
   --radius: 0.5rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.21 0.03 265);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.21 0.03 265);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.21 0.03 265);
-  --primary: oklch(0.45 0.16 255);
-  --primary-foreground: oklch(0.98 0 0);
-  --secondary: oklch(0.96 0.01 255);
-  --secondary-foreground: oklch(0.21 0.03 265);
-  --muted: oklch(0.96 0.01 255);
-  --muted-foreground: oklch(0.55 0.03 260);
-  --accent: oklch(0.96 0.01 255);
-  --accent-foreground: oklch(0.21 0.03 265);
-  --destructive: oklch(0.58 0.22 27);
-  --border: oklch(0.92 0.01 255);
-  --input: oklch(0.92 0.01 255);
-  --ring: oklch(0.45 0.16 255);
+  --background: #f4f6fb; /* nền trang */
+  --foreground: #0f172a; /* chữ */
+  --card: #ffffff;
+  --card-foreground: #0f172a;
+  --popover: #ffffff;
+  --popover-foreground: #0f172a;
+  --primary: #1f3a8a; /* xanh navy SkyLane — nút chính, mục đang chọn */
+  --primary-foreground: #ffffff;
+  --secondary: #eef3ff;
+  --secondary-foreground: #0f172a;
+  --muted: #eef3ff; /* nền nhạt: tiêu đề bảng, hover */
+  --muted-foreground: #64748b;
+  --accent: #eef3ff;
+  --accent-foreground: #0f172a;
+  --link: #2563eb; /* liên kết, viền focus */
+  --destructive: #dc2626;
+  --border: #e2e8f0;
+  --input: #e2e8f0;
+  --ring: #2563eb;
   /* Màu chuỗi biểu đồ (bảng màu đã kiểm định CVD) */
   --series-1: #257de0;
   --series-2: #f47230;
   --series-3: #00b894;
 }
 
-.dark {
-  --background: oklch(0.17 0.02 265);
-  --foreground: oklch(0.97 0 0);
-  --card: oklch(0.21 0.02 265);
-  --card-foreground: oklch(0.97 0 0);
-  --popover: oklch(0.21 0.02 265);
-  --popover-foreground: oklch(0.97 0 0);
-  --primary: oklch(0.65 0.15 255);
-  --primary-foreground: oklch(0.17 0.02 265);
-  --secondary: oklch(0.27 0.02 265);
-  --secondary-foreground: oklch(0.97 0 0);
-  --muted: oklch(0.27 0.02 265);
-  --muted-foreground: oklch(0.7 0.02 260);
-  --accent: oklch(0.27 0.02 265);
-  --accent-foreground: oklch(0.97 0 0);
-  --destructive: oklch(0.65 0.2 25);
-  --border: oklch(1 0 0 / 12%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.65 0.15 255);
-  --series-1: #338ced;
-  --series-2: #e76624;
-  --series-3: #00a888;
+@media (prefers-color-scheme: dark) {
+  :root {
+    --background: #0b1020;
+    --foreground: #e6eaf3;
+    --card: #121a2e;
+    --card-foreground: #e6eaf3;
+    --popover: #121a2e;
+    --popover-foreground: #e6eaf3;
+    --primary: #8fb0ff;
+    --primary-foreground: #0b1020;
+    --secondary: #18244a;
+    --secondary-foreground: #e6eaf3;
+    --muted: #18244a;
+    --muted-foreground: #93a0b8;
+    --accent: #18244a;
+    --accent-foreground: #e6eaf3;
+    --link: #6d9bff;
+    --destructive: #f87171;
+    --border: #22304d;
+    --input: #22304d;
+    --ring: #6d9bff;
+    --series-1: #338ced;
+    --series-2: #e76624;
+    --series-3: #00a888;
+  }
 }
 
 @theme inline {
@@ -76,6 +82,8 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-link: var(--link);
+  --font-sans: "Be Vietnam Pro", ui-sans-serif, system-ui, sans-serif;
 }
 
 @layer base {
@@ -86,4 +94,32 @@
     @apply bg-background text-foreground antialiased;
     font-variant-numeric: tabular-nums;
   }
+}
+
+/* Tab trạng thái có màu (Vận đơn, Cổng KH) — giống bản chạy thử: .stab + tông màu */
+@layer components {
+  .tone-muted { --tbg: #f1f5f9; --tfg: #64748b; --tac: #64748b; }
+  .tone-info { --tbg: #dbeafe; --tfg: #1e40af; --tac: #2563eb; }
+  .tone-success { --tbg: #d1fae5; --tfg: #065f46; --tac: #059669; }
+  .tone-warning { --tbg: #fef3c7; --tfg: #92400e; --tac: #d97706; }
+  .tone-danger { --tbg: #fee2e2; --tfg: #991b1b; --tac: #dc2626; }
+  .tone-all { --tbg: var(--muted); --tfg: var(--primary); --tac: var(--primary); }
+  @media (prefers-color-scheme: dark) {
+    .tone-muted { --tbg: #1e293b; --tfg: #93a0b8; }
+    .tone-info { --tbg: #1e3a8a; --tfg: #bfdbfe; }
+    .tone-success { --tbg: #064e3b; --tfg: #a7f3d0; }
+    .tone-warning { --tbg: #78350f; --tfg: #fde68a; }
+    .tone-danger { --tbg: #7f1d1d; --tfg: #fecaca; }
+  }
+  .stab {
+    display: inline-flex; align-items: center; gap: 5px; margin: 4px 3px 0; padding: 3px 10px;
+    border-radius: 7px 7px 0 0; font-size: 13px; background: var(--tbg); color: var(--tfg);
+    border-bottom: 3px solid transparent; opacity: 0.8; white-space: nowrap;
+  }
+  .stab:hover { opacity: 1; }
+  .stab[aria-current="page"] {
+    opacity: 1; font-weight: 600; border-bottom-color: var(--tac);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--tac) 35%, transparent);
+  }
+  .stab .n { font-size: 11px; font-weight: 500; opacity: 0.85; }
 }

@@ -7,6 +7,8 @@ import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import { ChevronDown, Copy, Download, Pencil, Search, X } from "lucide-react";
 import { boxAt, colFromEvent, CopyBox, type CopyBoxState } from "@/components/copy-box";
 import { DataTable } from "@/components/data-table";
+import { StatusTabs } from "@/components/status-tabs";
+import { STATUS_TONE } from "@/lib/orders/status-tone";
 import type { CopyColumns } from "@/lib/copy-box";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -182,21 +184,17 @@ export function PortalOrdersView(props: {
 
   return (
     <>
-      <div className="mb-3 flex flex-wrap gap-1 border-b">
-        {tabs.map((t) => {
-          const n = t ? (props.counts[t] ?? 0) : props.counts.ALL;
-          const on = filter.tab === t;
-          return (
-            <Link
-              key={t ?? "all"}
-              href={`/portal/van-don${qs({ tab: t })}`}
-              className={cn("-mb-px border-b-2 px-3 py-1.5 text-sm", on ? "border-primary font-medium text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}
-            >
-              {t ? PORTAL_TAB_LABEL[t] : "Tất cả vận đơn"} <span className="text-xs tabular-nums">({(n ?? 0).toLocaleString("vi-VN")})</span>
-            </Link>
-          );
-        })}
-      </div>
+      <StatusTabs
+        className="mb-3"
+        items={tabs.map((t) => ({
+          key: t ?? "all",
+          label: t ? PORTAL_TAB_LABEL[t] : "Tất cả vận đơn",
+          count: (t ? props.counts[t] : props.counts.ALL) ?? 0,
+          tone: !t ? "all" : t === "CHO_XAC_NHAN" ? "warning" : t === "DA_LOAI" ? "danger" : STATUS_TONE[t],
+          href: `/portal/van-don${qs({ tab: t })}`,
+          active: filter.tab === t,
+        }))}
+      />
 
       <form className="mb-3 flex flex-wrap items-end gap-2" role="search">
         {filter.tab && <input type="hidden" name="tab" value={filter.tab} />}

@@ -84,6 +84,7 @@ export const ROUTE_PERMISSION: Record<string, Permission> = {
   "/tuyen": "catalog.view",
   "/bang-gia": "pricing.view",
   "/bang-ke": "statements.view",
+  "/bang-ke/tao": "statements.manage",
   "/doi-soat": "receipts.view",
   "/bao-gia": "quote.cost",
   "/gia-ban": "quote.view",
