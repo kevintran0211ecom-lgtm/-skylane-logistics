@@ -1,6 +1,6 @@
 import "server-only";
 import { and, asc, desc, eq, gte, ilike, inArray, lte, or, sql } from "drizzle-orm";
-import { db } from "@/lib/db";
+import { db, type Tx } from "@/lib/db";
 import { customers, orders, statementItems, statements } from "@/drizzle/schema";
 import { formatStatementNo, STATEMENT_PREFIX, statementName } from "./format";
 import { repriceOrders, type RepriceReport } from "@/lib/orders/reprice";
@@ -13,10 +13,16 @@ const todaySaigon = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Sai
 // =============================================================================
 // Đơn chưa lên bảng kê
 // =============================================================================
-export async function listUnbilledOrders(f: { customerCode: string; from?: string; to?: string }) {
+/**
+ * customerCode: 1 khách · customerCodes: nhóm khách (phạm vi Sale) · allCustomers: tất cả.
+ * Không truyền gì → rỗng (không bao giờ lộ đơn khách khác do thiếu tham số, vd. cổng khách hàng).
+ */
+export async function listUnbilledOrders(f: { customerCode?: string; customerCodes?: string[]; allCustomers?: boolean; from?: string; to?: string }) {
+  if (!f.customerCode && !f.allCustomers && !f.customerCodes?.length) return [];
   return db
     .select({
       id: orders.id,
+      customerCode: orders.customerCode,
       billCode: orders.billCode,
       trackingNumber: orders.trackingNumber,
       pricingDate: orders.pricingDate,
@@ -34,7 +40,7 @@ export async function listUnbilledOrders(f: { customerCode: string; from?: strin
     .from(orders)
     .where(
       and(
-        eq(orders.customerCode, f.customerCode),
+        f.customerCode ? eq(orders.customerCode, f.customerCode) : f.customerCodes ? inArray(orders.customerCode, f.customerCodes) : undefined,
         eq(orders.debtStatus, "Chưa thanh toán"),
         f.from ? gte(orders.pricingDate, f.from) : undefined,
         f.to ? lte(orders.pricingDate, f.to) : undefined,
@@ -42,26 +48,46 @@ export async function listUnbilledOrders(f: { customerCode: string; from?: strin
         sql`not exists (select 1 from statement_items si where si.order_id = ${orders.id} and si.is_active)`,
       ),
     )
-    .orderBy(asc(orders.pricingDate), asc(orders.id))
-    .limit(2000);
+    .orderBy(asc(orders.customerCode), asc(orders.pricingDate), asc(orders.id))
+    .limit(5000);
 }
 export type UnbilledOrder = Awaited<ReturnType<typeof listUnbilledOrders>>[number];
 
 // =============================================================================
 // Tạo bảng kê — 1 transaction
 // =============================================================================
-export async function createStatement(input: {
-  customerCode: string;
-  orderIds: number[];
-  periodFrom: string | null;
-  periodTo: string | null;
-  note: string | null;
-}): Promise<{ id: number; statementNo: string; name: string; orderCount: number; total: string }> {
+type CreateInput = { customerCode: string; orderIds: number[]; periodFrom: string | null; periodTo: string | null; note: string | null };
+type CreatedStatement = { id: number; statementNo: string; name: string; orderCount: number; total: string };
+
+export async function createStatement(input: CreateInput): Promise<CreatedStatement> {
+  return db.transaction((tx) => insertStatement(tx, input));
+}
+
+/**
+ * Tạo bảng kê cho đơn của nhiều khách: mỗi khách 1 bảng kê, tất cả trong 1 transaction
+ * (lỗi ở bất kỳ khách nào → không tạo bảng kê nào).
+ */
+export async function createStatementsByCustomer(input: Omit<CreateInput, "customerCode">): Promise<CreatedStatement[]> {
+  const ids = [...new Set(input.orderIds)];
+  if (ids.length === 0) throw new StatementError("Chưa chọn vận đơn nào.");
+  return db.transaction(async (tx) => {
+    const rows = await tx.select({ id: orders.id, customerCode: orders.customerCode }).from(orders).where(inArray(orders.id, ids));
+    if (rows.length !== ids.length) throw new StatementError("Một số vận đơn không còn tồn tại — tải lại danh sách.");
+    const groups = new Map<string, number[]>();
+    for (const r of rows) groups.set(r.customerCode, [...(groups.get(r.customerCode) ?? []), r.id]);
+    const out: CreatedStatement[] = [];
+    for (const [customerCode, orderIds] of [...groups].sort(([a], [b]) => a.localeCompare(b))) {
+      out.push(await insertStatement(tx, { ...input, customerCode, orderIds }));
+    }
+    return out;
+  });
+}
+
+async function insertStatement(tx: Tx, input: CreateInput): Promise<CreatedStatement> {
   const ids = [...new Set(input.orderIds)];
   if (ids.length === 0) throw new StatementError("Chưa chọn vận đơn nào.");
   if (ids.length > 2000) throw new StatementError("Một bảng kê tối đa 2.000 vận đơn.");
-
-  return db.transaction(async (tx) => {
+  {
     const [customer] = await tx
       .select({ code: customers.customerCode, name: customers.name, currency: customers.currency })
       .from(customers)
@@ -143,7 +169,7 @@ export async function createStatement(input: {
       .where(inArray(orders.id, ids));
 
     return { id: st.id, statementNo, name, orderCount: rows.length, total: subtotal[0].t };
-  });
+  }
 }
 
 // =============================================================================

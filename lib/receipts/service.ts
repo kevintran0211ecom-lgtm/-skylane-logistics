@@ -72,6 +72,27 @@ export async function getCustomerDebt(customerCode: string) {
 }
 export type CustomerDebt = Awaited<ReturnType<typeof getCustomerDebt>>;
 
+/** Tổng quan công nợ theo khách (chế độ "Tất cả khách hàng"); customerCodes = phạm vi Sale */
+export async function listDebtByCustomer(customerCodes?: string[]) {
+  if (customerCodes && customerCodes.length === 0) return [];
+  const scope = customerCodes ? inArray(customers.customerCode, customerCodes) : undefined;
+  return db
+    .select({
+      code: customers.customerCode,
+      name: customers.name,
+      openCount: sql<number>`(select count(*)::int from statements s where s.customer_code = ${customers.customerCode} and s.status = 'ACTIVE' and s.balance_amount > 0)`,
+      total: sql<string>`(select coalesce(sum(s.total_amount), 0)::text from statements s where s.customer_code = ${customers.customerCode} and s.status = 'ACTIVE')`,
+      paid: sql<string>`(select coalesce(sum(s.paid_amount), 0)::text from statements s where s.customer_code = ${customers.customerCode} and s.status = 'ACTIVE')`,
+      balance: sql<string>`(select coalesce(sum(s.balance_amount), 0)::text from statements s where s.customer_code = ${customers.customerCode} and s.status = 'ACTIVE')`,
+      credit: sql<string>`(select coalesce(sum(r.overpaid_amount), 0)::text from receipts r where r.customer_code = ${customers.customerCode} and r.status = 'ACTIVE')`,
+      lastReceipt: sql<string | null>`(select max(r.received_at)::text from receipts r where r.customer_code = ${customers.customerCode} and r.status = 'ACTIVE')`,
+    })
+    .from(customers)
+    .where(and(eq(customers.isActive, true), scope))
+    .orderBy(asc(customers.customerCode));
+}
+export type CustomerDebtRow = Awaited<ReturnType<typeof listDebtByCustomer>>[number];
+
 /** Mã phiếu thu dự kiến (số chính thức cấp khi lưu) */
 export async function previewReceiptNo(): Promise<string> {
   const day = todaySaigon();

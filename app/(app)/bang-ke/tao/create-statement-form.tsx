@@ -38,11 +38,14 @@ function SumLine({ label, t, noPrice, strong }: { label: string; t: OrderTotals;
 
 export function CreateStatementForm({
   customer,
+  names,
   orders,
   from,
   to,
 }: {
-  customer: { code: string; name: string };
+  /** null = tất cả khách hàng → mỗi khách 1 bảng kê */
+  customer: { code: string; name: string } | null;
+  names: Record<string, string>;
   orders: UnbilledOrder[];
   from?: string;
   to?: string;
@@ -51,11 +54,17 @@ export function CreateStatementForm({
   const [state, action, pending] = useActionState(createStatementAction, null);
   const [selected, setSelected] = useState<Set<number>>(() => new Set(orders.filter((o) => Number(o.totalAmount) > 0).map((o) => o.id)));
   useEffect(() => {
-    if (state?.ok && state.data) router.push(`/bang-ke/${state.data.id}`);
+    if (state?.ok && state.data) router.push(state.data.id ? `/bang-ke/${state.data.id}` : "/bang-ke");
   }, [state, router]);
 
   const picked = useMemo(() => orders.filter((o) => selected.has(o.id)), [orders, selected]);
   const pickedTotals = useMemo(() => totalsOf(picked), [picked]);
+  // Xem trước các bảng kê sẽ tạo (mỗi khách 1 bảng kê)
+  const plan = useMemo(() => {
+    const m = new Map<string, UnbilledOrder[]>();
+    for (const o of picked) m.set(o.customerCode, [...(m.get(o.customerCode) ?? []), o]);
+    return [...m].map(([code, list]) => ({ code, t: totalsOf(list) }));
+  }, [picked]);
   const listTotals = useMemo(() => totalsOf(orders), [orders]);
   const noPrice = (list: UnbilledOrder[]) => list.filter((o) => Number(o.totalAmount) === 0).length;
   const allOn = orders.length > 0 && selected.size === orders.length;
@@ -68,12 +77,12 @@ export function CreateStatementForm({
     });
 
   if (orders.length === 0) {
-    return <Alert tone="info">Không có vận đơn chưa lên bảng kê của {customer.code} trong khoảng thời gian đã chọn.</Alert>;
+    return <Alert tone="info">Không có vận đơn chưa lên bảng kê{customer ? ` của ${customer.code}` : ""} trong khoảng thời gian đã chọn.</Alert>;
   }
 
   return (
     <form onSubmit={submitWithoutReset(action)} className="space-y-3">
-      <input type="hidden" name="customerCode" value={customer.code} />
+      <input type="hidden" name="customerCode" value={customer?.code ?? ""} />
       <input type="hidden" name="orderIds" value={[...selected].join(",")} />
       <input type="hidden" name="from" value={from ?? ""} />
       <input type="hidden" name="to" value={to ?? ""} />
@@ -86,12 +95,27 @@ export function CreateStatementForm({
         <div className="flex items-center gap-2">
           <Input name="note" placeholder="Ghi chú bảng kê (tuỳ chọn)" className="w-64" />
           <Button type="submit" disabled={pending || picked.length === 0}>
-            <FileSpreadsheet /> {pending ? "Đang tạo…" : `Tạo bảng kê (${picked.length})`}
+            <FileSpreadsheet />{" "}
+            {pending ? "Đang tạo…" : plan.length > 1 ? `Tạo ${plan.length} bảng kê (${picked.length} đơn)` : `Tạo bảng kê (${picked.length})`}
           </Button>
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        Tên bảng kê: <span className="font-medium">{customer.name} - {customer.code} - SKLddMMyyXXXX</span>. Sau khi tạo, công nợ các đơn chuyển sang “xuất bảng kê” và giá được khóa cứng.
+        {plan.length > 1 ? (
+          <>
+            Sẽ tạo <b>{plan.length} bảng kê</b> (mỗi khách 1 bảng kê):{" "}
+            {plan.map((p) => `${p.code} (${p.t.orders} đơn · ${formatMoney(p.t.sellAmount)})`).join(", ")}.
+          </>
+        ) : (
+          <>
+            Tên bảng kê:{" "}
+            <span className="font-medium">
+              {customer?.name ?? names[plan[0]?.code] ?? "Tên khách"} - {customer?.code ?? plan[0]?.code ?? "Mã KH"} - SKLddMMyyXXXX
+            </span>
+            .
+          </>
+        )}{" "}
+        Sau khi tạo, công nợ các đơn chuyển sang “xuất bảng kê” và giá được khóa cứng.
       </p>
       {state && !state.ok && <Alert tone="danger">{state.error}</Alert>}
 
@@ -110,6 +134,7 @@ export function CreateStatementForm({
                 onChange={() => setSelected(allOn ? new Set() : new Set(orders.map((o) => o.id)))}
               />
             </TH>
+            {!customer && <TH>Khách hàng</TH>}
             <TH>Ngày gửi</TH>
             <TH>Mã vận đơn</TH>
             <TH>Tracking</TH>
@@ -135,6 +160,11 @@ export function CreateStatementForm({
                   aria-label={`Chọn ${o.billCode}`}
                 />
               </TD>
+              {!customer && (
+                <TD className="whitespace-nowrap" title={names[o.customerCode]}>
+                  <b>{o.customerCode}</b>
+                </TD>
+              )}
               <TD className="whitespace-nowrap tabular-nums">{viDate(o.pricingDate)}</TD>
               <TD className="font-medium">
                 <span className="flex items-center gap-1">

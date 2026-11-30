@@ -1805,7 +1805,8 @@ async function downloadStatementXlsx(s) {
   const buf = await wb.xlsx.writeBuffer();
   if (await saveBlob(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${s.name}.xlsx`)) toast(`Đã tải ${s.name}.xlsx`);
 }
-const stnBase = (o, n) => o.customer === n.cust && o.debt === "Chưa thanh toán";
+/** Đơn đủ điều kiện lên bảng kê; n.cust = "" → tất cả khách (trong phạm vi được xem) */
+const stnBase = (o, n) => (n.cust ? o.customer === n.cust : inScope(o.customer)) && o.debt === "Chưa thanh toán";
 /** Tra cứu nhiều mã cho Tạo bảng kê: phân loại từng mã */
 function stnLookup(n) {
   const m = SL.searchMode(n.q || "");
@@ -1817,7 +1818,7 @@ function stnLookup(n) {
     const o = pool.find((x) => x.bill === c || String(x.tracking || "").toUpperCase() === c);
     if (!o) { res.missing.push(c); continue; }
     if (o.debt !== "Chưa thanh toán") { const st = S.statements.find((x) => x.status === "ACTIVE" && x.items.some((i) => i.orderId === o.id)); res.billed.push({ c, o, st }); continue; }
-    if (o.customer !== n.cust) { res.other.push({ c, o }); continue; }
+    if (n.cust && o.customer !== n.cust) { res.other.push({ c, o }); continue; }
     res.ok.push(o);
   }
   return res;
@@ -1828,8 +1829,16 @@ function stnSum(label, list, strong) {
   const noPrice = list.filter((o) => !Number(o.sell)).length, it = (k, v, col) => `<span class="whitespace-nowrap">${k}: <b class="num" style="color:${col || "var(--ink)"}">${v}</b></span>`;
   return `<div class="flex flex-wrap items-center gap-x-4 gap-y-0.5 ${strong ? "font-medium" : "text-xs muted"}"><b style="min-width:72px;color:var(--ink)">${label}:</b>${it("Số đơn", t.orders.toLocaleString("vi-VN"))}${it("Số kiện", t.packages.toLocaleString("vi-VN"))}${it("Cân tính phí", kg(t.billedWeight) + " kg")}${it("Tổng tiền", money(t.sellAmount) + " VND", "var(--brand)")}${noPrice ? it("Chưa có giá", noPrice, "#d97706") : ""}</div>`;
 }
+/** Đơn đã chọn gom theo khách — mỗi khách 1 bảng kê */
+const stnGroups = (picked) => [...picked.reduce((m, o) => m.set(o.customer, [...(m.get(o.customer) || []), o]), new Map())];
+const stnPlan = (picked) => {
+  const g = stnGroups(picked);
+  if (!g.length) return "Chưa chọn đơn — tên bảng kê: {Tên KH} - {Mã KH} - SKLddMMyyXXXX";
+  if (g.length === 1) { const c = cust(g[0][0]); return `Tên bảng kê: <i>${esc(c?.name || "")} - ${esc(g[0][0])} - SKLddMMyyXXXX</i>`; }
+  return `Sẽ tạo <b>${g.length}</b> bảng kê (mỗi khách 1 bảng kê): ${g.map(([code, os]) => `${esc(code)} (${os.length} đơn · ${money(os.reduce((t, o) => t + Number(o.sell), 0))})`).join(", ")}`;
+};
 function vStatementNew() {
-  if (!ui.stNew || !inScope(ui.stNew.cust)) ui.stNew = { cust: (scopedCustomers().find(isOn) || scopedCustomers()[0])?.code, from: "", to: "", q: "", sel: new Set() };
+  if (!ui.stNew || (ui.stNew.cust && !inScope(ui.stNew.cust))) ui.stNew = { cust: "", from: "", to: "", q: "", sel: new Set() }; // mặc định: tất cả khách hàng
   const n = ui.stNew, lk = stnLookup(n);
   const okIds = lk ? new Set(lk.ok.map((o) => o.id)) : null;
   const os = S.orders.filter((o) => stnBase(o, n) && (okIds ? okIds.has(o.id) : (!n.from || pd(o) >= n.from) && (!n.to || pd(o) <= n.to))).sort((a, b) => (pd(a) < pd(b) ? -1 : 1));
@@ -1838,20 +1847,20 @@ function vStatementNew() {
   const others = lk ? [...new Set(lk.other.map((x) => x.o.customer))] : [];
   const mono = 'style="font-family:ui-monospace,monospace"';
   const report = !lk ? "" : `<div class="card mb-3 grid gap-1 p-3 text-sm">
-    <div>Tra cứu <b>${lk.ok.length + lk.other.length + lk.billed.length + lk.missing.length}</b> mã: <b style="color:#047857">${lk.ok.length}</b> mã đủ điều kiện của ${esc(n.cust)} (đang hiện bên dưới, bỏ qua khoảng ngày gửi).</div>
+    <div>Tra cứu <b>${lk.ok.length + lk.other.length + lk.billed.length + lk.missing.length}</b> mã: <b style="color:#047857">${lk.ok.length}</b> mã đủ điều kiện${n.cust ? ` của ${esc(n.cust)}` : ""} (đang hiện bên dưới, bỏ qua khoảng ngày gửi).</div>
     ${lk.other.length ? `<div style="color:#b45309">${lk.other.length} mã thuộc khách khác: <span ${mono}>${esc(lk.other.map((x) => `${x.c} (${x.o.customer})`).join(", "))}</span>${others.length === 1 ? ` <button class="btn o sm" data-a="stn-switch" data-id="${esc(others[0])}">Chuyển sang ${esc(others[0])}</button>` : ""}</div>` : ""}
     ${lk.billed.length ? `<div style="color:#b45309">${lk.billed.length} mã đã lên bảng kê: <span ${mono}>${esc(lk.billed.map((x) => `${x.c}${x.st ? ` → ${x.st.no}` : ` (${x.o.debt})`}`).join(", "))}</span></div>` : ""}
     ${lk.missing.length ? `<div style="color:#dc2626">${lk.missing.length} mã không tìm thấy: <span ${mono}>${esc(lk.missing.join(", "))}</span></div>` : ""}
   </div>`;
-  return head("Tạo bảng kê", "Chọn khách hàng, lọc theo Ngày gửi hàng hoặc dán danh sách mã vận đơn, tick chọn rồi bấm Tạo. Đơn lên bảng kê được khóa cứng giá.", `<a class="btn o" href="#bang-ke">Danh sách bảng kê</a>`) + `
-  <div class="card mb-3 flex flex-wrap items-end gap-3 p-3"><label class="f"><span>Khách hàng</span>${combo("stn-cust", "Khách hàng", scopedCustomers().map((x) => [x.code, `${x.code} — ${x.name}`]), n.cust, 230, (v) => { if (!v) return render(); ui.stNew = { ...ui.stNew, cust: v, sel: new Set() }; if (ui.stNew.q) stnLookup(ui.stNew)?.ok.forEach((o) => ui.stNew.sel.add(o.id)); render(); })}</label>
+  return head("Tạo bảng kê", "Mặc định hiện đơn chưa lên bảng kê của tất cả khách; lọc theo khách, Ngày gửi hàng hoặc dán danh sách mã, tick chọn rồi bấm Tạo — mỗi khách 1 bảng kê. Đơn lên bảng kê được khóa cứng giá.", `<a class="btn o" href="#bang-ke">Danh sách bảng kê</a>`) + `
+  <div class="card mb-3 flex flex-wrap items-end gap-3 p-3"><label class="f"><span>Khách hàng</span>${combo("stn-cust", "Khách hàng", scopedCustomers().map((x) => [x.code, `${x.code} — ${x.name}`]), n.cust, 230, (v) => { ui.stNew = { ...ui.stNew, cust: v, sel: new Set() }; if (ui.stNew.q) stnLookup(ui.stNew)?.ok.forEach((o) => ui.stNew.sel.add(o.id)); render(); })}</label>
   <label class="f"><span>Từ ngày gửi</span><input class="inp" type="date" data-c="stn-from" value="${n.from}" ${lk ? "disabled" : ""}></label><label class="f"><span>Đến ngày gửi</span><input class="inp" type="date" data-c="stn-to" value="${n.to}" ${lk ? "disabled" : ""}></label>
   <label class="f"><span>Tra cứu nhiều mã vận đơn / tracking — mỗi dòng 1 mã</span><textarea class="inp" id="stn-q" rows="${Math.min(6, Math.max(2, (n.q || "").split("\n").length))}" style="width:300px;font-family:ui-monospace,monospace;font-size:12px;resize:vertical" placeholder="#AP3004&#10;#AP3003&#10;MN2637">${esc(n.q || "")}</textarea></label>
   <span class="flex gap-2"><button class="btn o" data-a="stn-search" title="Ctrl+Enter">🔍 Tra cứu & chọn</button>${n.q ? `<button class="btn g" data-a="stn-qclear">✕ Bỏ tra cứu</button>` : ""}</span></div>
   ${report}
-  <div class="card mb-2 flex flex-wrap items-center justify-between gap-2 p-3" style="position:sticky;top:44px;z-index:5"><div class="grid gap-1 text-sm">${stnSum("Đã chọn", picked, true)}${stnSum("Danh sách", os)}<span class="text-xs muted">${picked.length > os.filter((o) => n.sel.has(o.id)).length ? `Gồm ${picked.length - os.filter((o) => n.sel.has(o.id)).length} đơn đã chọn ngoài bộ lọc · ` : ""}Tên bảng kê: <i>${esc(c?.name || "")} - ${esc(n.cust || "")} - SKLddMMyyXXXX</i></span></div><span class="flex items-center gap-2"><button class="btn o sm" data-a="stn-menu" title="Sao chép mã / dòng các đơn">Sao chép ▾</button>${picked.length ? `<button class="btn g sm" data-a="stn-unsel">Bỏ chọn</button>` : ""}<button class="btn" data-a="st-create" ${picked.length ? "" : "disabled"}>Tạo bảng kê (${picked.length})</button></span></div>
-  <div class="card scroll otbl" id="stn-tbl"><table class="t"><thead><tr><th data-col="bill"><input type="checkbox" data-c="stn-all" ${os.length && os.every((o) => n.sel.has(o.id)) ? "checked" : ""}></th><th data-col="sent">Ngày gửi</th><th data-col="bill">Mã vận đơn</th><th data-col="tracking">Tracking</th><th data-col="iso2">Đến</th><th data-col="receiver">Người nhận</th><th class="num" data-col="pkgs">Kiện</th><th class="num" data-col="billed">Cân tính phí</th><th data-col="route">Tuyến</th><th data-col="status">Trạng thái</th><th class="num" data-col="sell">Chi phí</th></tr></thead><tbody>
-  ${os.map((o) => `<tr data-sid="${o.id}"><td><input type="checkbox" data-c="stn-sel" value="${o.id}" ${n.sel.has(o.id) ? "checked" : ""}></td><td class="num">${V.viDate(pd(o))}</td><td class="whitespace-nowrap"><button class="font-semibold" style="color:var(--accent)" data-a="stn-menu" data-id="${o.id}" title="Bấm để sao chép mã / dòng">${esc(o.bill)} <span class="text-xs muted">▾</span></button> ${o.locked ? "🔒" : ""}</td><td class="muted">${esc(o.tracking)}</td><td>${o.iso2}</td><td>${esc(o.receiver)}</td><td class="num">${o.packages.length}</td><td class="num">${kg(o.billed)}</td><td>${esc(o.route)}</td><td>${badge(o.status, STATUS_TONE[o.status])}</td><td class="num ${Number(o.sell) ? "font-medium" : ""}" style="${Number(o.sell) ? "" : "color:#d97706"}">${Number(o.sell) ? money(o.sell) : "Chưa có giá"}</td></tr>`).join("") || `<tr><td colspan="11" class="py-6 text-center muted">${lk ? "Không có mã nào đủ điều kiện cho khách này." : "Không có đơn chưa lên bảng kê."}</td></tr>`}
+  <div class="card mb-2 flex flex-wrap items-center justify-between gap-2 p-3" style="position:sticky;top:44px;z-index:5"><div class="grid gap-1 text-sm">${stnSum("Đã chọn", picked, true)}${stnSum("Danh sách", os)}<span class="text-xs muted">${picked.length > os.filter((o) => n.sel.has(o.id)).length ? `Gồm ${picked.length - os.filter((o) => n.sel.has(o.id)).length} đơn đã chọn ngoài bộ lọc · ` : ""}${stnPlan(picked)}</span></div><span class="flex items-center gap-2"><button class="btn o sm" data-a="stn-menu" title="Sao chép mã / dòng các đơn">Sao chép ▾</button>${picked.length ? `<button class="btn g sm" data-a="stn-unsel">Bỏ chọn</button>` : ""}<button class="btn" data-a="st-create" ${picked.length ? "" : "disabled"}>${stnGroups(picked).length > 1 ? `Tạo ${stnGroups(picked).length} bảng kê (${picked.length} đơn)` : `Tạo bảng kê (${picked.length})`}</button></span></div>
+  <div class="card scroll otbl" id="stn-tbl"><table class="t"><thead><tr><th data-col="bill"><input type="checkbox" data-c="stn-all" ${os.length && os.every((o) => n.sel.has(o.id)) ? "checked" : ""}></th><th data-col="sent">Ngày gửi</th><th data-col="bill">Mã vận đơn</th><th data-col="customer">Khách hàng</th><th data-col="tracking">Tracking</th><th data-col="iso2">Đến</th><th data-col="receiver">Người nhận</th><th class="num" data-col="pkgs">Kiện</th><th class="num" data-col="billed">Cân tính phí</th><th data-col="route">Tuyến</th><th data-col="status">Trạng thái</th><th class="num" data-col="sell">Chi phí</th></tr></thead><tbody>
+  ${os.map((o) => `<tr data-sid="${o.id}"><td><input type="checkbox" data-c="stn-sel" value="${o.id}" ${n.sel.has(o.id) ? "checked" : ""}></td><td class="num">${V.viDate(pd(o))}</td><td class="whitespace-nowrap"><button class="font-semibold" style="color:var(--accent)" data-a="stn-menu" data-id="${o.id}" title="Bấm để sao chép mã / dòng">${esc(o.bill)} <span class="text-xs muted">▾</span></button> ${o.locked ? "🔒" : ""}</td><td class="whitespace-nowrap"><b>${o.customer}</b> <span class="text-xs muted">${esc(cust(o.customer)?.name || "")}</span></td><td class="muted">${esc(o.tracking)}</td><td>${o.iso2}</td><td>${esc(o.receiver)}</td><td class="num">${o.packages.length}</td><td class="num">${kg(o.billed)}</td><td>${esc(o.route)}</td><td>${badge(o.status, STATUS_TONE[o.status])}</td><td class="num ${Number(o.sell) ? "font-medium" : ""}" style="${Number(o.sell) ? "" : "color:#d97706"}">${Number(o.sell) ? money(o.sell) : "Chưa có giá"}</td></tr>`).join("") || `<tr><td colspan="12" class="py-6 text-center muted">${lk ? "Không có mã nào đủ điều kiện." : "Không có đơn chưa lên bảng kê."}</td></tr>`}
   </tbody></table></div>`;
 }
 function vStatement(s) {
@@ -1884,7 +1893,7 @@ function vStatement(s) {
 // =============================================================================
 function rcState() {
   const list = scopedCustomers();
-  if (!ui.rc || !inScope(ui.rc.cust)) ui.rc = { cust: list[0]?.code, amount: "", alloc: {}, manual: false, proofs: [], done: null, tab: "form", lf: { q: "", from: "", to: "", status: "ACTIVE" } };
+  if (!ui.rc || (ui.rc.cust && !inScope(ui.rc.cust))) ui.rc = { cust: "", amount: "", alloc: {}, manual: false, proofs: [], done: null, tab: "form", lf: { q: "", from: "", to: "", status: "ACTIVE" } };
   return ui.rc;
 }
 const openSts = (code) => S.statements.filter((s) => s.customer === code && s.status === "ACTIVE" && s.total - s.paid > 0).sort((a, b) => (a.issuedAt < b.issuedAt ? -1 : 1));
@@ -1893,12 +1902,13 @@ function rcSuggest() {
   return RF.suggestAllocation(RF.parseThousands(rc.amount) || 0, openSts(rc.cust).map((s) => ({ id: s.id, statementNo: s.no, balance: String(s.total - s.paid), issuedAt: s.issuedAt })));
 }
 function vReconcile() {
-  const rc = rcState();
-  if (!rc.cust) return head("Đối soát thu tiền") + `<div class="card p-4 muted">Bạn chưa phụ trách khách hàng nào.</div>`;
+  const rc = rcState(), all = !rc.cust;
+  if (!scopedCustomers().length) return head("Đối soát thu tiền") + `<div class="card p-4 muted">Bạn chưa phụ trách khách hàng nào.</div>`;
   const manage = can("receipts.manage");
-  const sts = S.statements.filter((s) => s.customer === rc.cust && s.status === "ACTIVE");
+  const inCust = (code) => (all ? inScope(code) : code === rc.cust);
+  const sts = S.statements.filter((s) => inCust(s.customer) && s.status === "ACTIVE");
   const total = sts.reduce((t, s) => t + s.total, 0), paid = sts.reduce((t, s) => t + s.paid, 0);
-  const credit = S.receipts.filter((r) => r.customer === rc.cust).reduce((t, r) => t + r.overpaid, 0);
+  const credit = S.receipts.filter((r) => inCust(r.customer)).reduce((t, r) => t + r.overpaid, 0);
   const preview = RF.formatReceiptNo(today(), (S.counters[`${RF.RECEIPT_PREFIX}|${today()}`] || 0) + 1);
   const stat = (l, v, col, big) => `<div class="card p-3"><p class="text-xs muted">${l}</p><p class="mt-1 font-semibold num" style="text-align:left;font-size:${big ? 20 : 17}px;color:${col || "var(--ink)"}">${money(v)}</p></div>`;
   const left = !manage ? "" : `<form id="f-rc" class="card grid h-fit gap-3 p-4" onsubmit="return false">
@@ -1910,30 +1920,38 @@ function vReconcile() {
     <div><p class="mb-1 text-xs font-medium muted">Ảnh minh chứng — <b>Ctrl+V</b> để dán ảnh chuyển khoản, hoặc chọn file</p><div class="flex min-h-[84px] flex-wrap items-center gap-2 rounded-lg border border-dashed line p-2" id="rc-proofs">${proofsHtml()}</div><input type="file" accept="image/*" multiple class="mt-1 text-xs" data-c="rc-file"></div>
     <div class="rounded-lg p-3 text-sm" style="background:var(--soft)" id="rc-sum">${rcSumHtml()}</div>
     <button class="btn" style="height:42px" data-a="rc-save" id="rc-save">Lưu phiếu thu</button></form>`;
-  const stats = `<div class="mb-4 grid gap-3 sm:grid-cols-4">${stat("Tổng bảng kê", total)}${stat("Đã thanh toán", paid, "#047857")}${stat("Còn nợ", total - paid, "#dc2626", true)}${stat("Thu thừa (số dư có)", credit, "var(--accent)").replace(/<\/div>$/, manage && credit > 0 && openSts(rc.cust).length ? `<button class="btn o sm mt-2 w-full" data-a="credit-open">Dùng cho bảng kê</button></div>` : "</div>")}</div>`;
-  const mine = S.receipts.filter((r) => r.customer === rc.cust);
-  const tabs = `<div class="mb-4 flex border-b line" role="tablist">${[["form", manage ? "Lập phiếu thu" : "Công nợ bảng kê"], ["list", `Danh sách phiếu thu (${mine.filter((r) => r.status !== "CANCELLED").length})`]].map(([k, l]) => `<button role="tab" class="px-4 py-2 text-sm ${rc.tab === k ? "font-semibold" : "muted"}" style="border-bottom:2px solid ${rc.tab === k ? "var(--brand)" : "transparent"}" data-a="rc-tab" data-v="${k}">${l}</button>`).join("")}</div>`;
+  const stats = `<div class="mb-4 grid gap-3 sm:grid-cols-4">${stat("Tổng bảng kê", total)}${stat("Đã thanh toán", paid, "#047857")}${stat("Còn nợ", total - paid, "#dc2626", true)}${stat("Thu thừa (số dư có)", credit, "var(--accent)").replace(/<\/div>$/, manage && !all && credit > 0 && openSts(rc.cust).length ? `<button class="btn o sm mt-2 w-full" data-a="credit-open">Dùng cho bảng kê</button></div>` : "</div>")}</div>`;
+  const mine = S.receipts.filter((r) => inCust(r.customer));
+  const tabs = `<div class="mb-4 flex border-b line" role="tablist">${[["form", all ? "Công nợ theo khách hàng" : manage ? "Lập phiếu thu" : "Công nợ bảng kê"], ["list", `Danh sách phiếu thu (${mine.filter((r) => r.status !== "CANCELLED").length})`]].map(([k, l]) => `<button role="tab" class="px-4 py-2 text-sm ${rc.tab === k ? "font-semibold" : "muted"}" style="border-bottom:2px solid ${rc.tab === k ? "var(--brand)" : "transparent"}" data-a="rc-tab" data-v="${k}">${l}</button>`).join("")}</div>`;
   const debtTable = `<div id="rc-sug">${rcSugHtml()}</div>
   <div class="card scroll"><table class="t"><thead><tr><th>Bảng kê</th><th>Ngày tạo</th><th class="num">Tổng tiền</th><th class="num">Đã thu</th><th class="num">Còn nợ</th><th class="num" style="width:190px">Phân bổ lần này</th><th class="num">Còn thiếu sau thu</th></tr></thead><tbody>
   ${openSts(rc.cust).map((s) => { const a = Number(RF.parseThousands(rc.alloc[s.id] || "")) || 0; return `<tr><td><b>${s.no}</b><div class="text-xs muted">${s.items.length} đơn · ${s.debt}</div></td><td class="num">${V.viDate(s.issuedAt.slice(0, 10))}</td><td class="num">${money(s.total)}</td><td class="num muted">${money(s.paid)}</td><td class="num font-semibold">${money(s.total - s.paid)}</td>
     <td><div class="flex gap-1"><input class="inp" style="height:32px;text-align:right" inputmode="numeric" data-c="rc-alloc" data-id="${s.id}" value="${esc(rc.alloc[s.id] || "")}" ${manage ? "" : "disabled"}><button class="btn g sm" data-a="rc-full" data-id="${s.id}" ${manage ? "" : "disabled"}>Đủ</button></div></td>
     <td class="num" id="rc-after-${s.id}">${afterHtml(s, a)}</td></tr>`; }).join("") || `<tr><td colspan="7" class="py-6 text-center muted">Không còn bảng kê nợ.</td></tr>`}
   </tbody></table></div>`;
-  return head("Đối soát thu tiền", "Ghi nhận phiếu thu, phân bổ vào bảng kê, cập nhật công nợ; dư → Thu thừa.") + `
-  <div class="card mb-4 flex flex-wrap items-center gap-2 p-3"><span class="text-sm font-medium">Khách hàng</span><select class="inp" style="width:280px" data-c="rc-cust">${scopedCustomers().map((c) => `<option value="${c.code}" ${c.code === rc.cust ? "selected" : ""}>${c.code} — ${esc(c.name)}</option>`).join("")}</select>${manage ? "" : `<span class="text-xs muted">(chỉ xem — vai trò của bạn không lập phiếu thu)</span>`}</div>
+  // Tất cả khách: bảng công nợ theo khách, bấm "Lập phiếu thu" để chọn khách
+  const byCust = scopedCustomers().map((c) => {
+    const ss = S.statements.filter((x) => x.customer === c.code && x.status === "ACTIVE"), t = ss.reduce((a, x) => a + x.total, 0), p = ss.reduce((a, x) => a + x.paid, 0);
+    return { c, t, p, cr: S.receipts.filter((r) => r.customer === c.code).reduce((a, r) => a + r.overpaid, 0), n: ss.filter((x) => x.total - x.paid > 0).length };
+  }).filter((x) => x.t || x.cr).sort((a, b) => b.t - b.p - (a.t - a.p));
+  const custTable = `<div class="card scroll"><table class="t"><thead><tr><th>Khách hàng</th><th class="num">Bảng kê còn nợ</th><th class="num">Tổng bảng kê</th><th class="num">Đã thanh toán</th><th class="num">Còn nợ</th><th class="num">Thu thừa</th><th></th></tr></thead><tbody>
+  ${byCust.map((x) => `<tr><td><b>${x.c.code}</b> <span class="text-sm muted">${esc(x.c.name)}</span></td><td class="num">${x.n}</td><td class="num">${money(x.t)}</td><td class="num" style="color:#047857">${money(x.p)}</td><td class="num font-semibold" style="color:${x.t - x.p > 0 ? "#dc2626" : "inherit"}">${money(x.t - x.p)}</td><td class="num" style="color:var(--accent)">${x.cr ? money(x.cr) : "—"}</td><td class="text-right"><button class="btn ${manage ? "" : "o"} sm" data-a="rc-pick" data-id="${x.c.code}">${manage ? "Lập phiếu thu" : "Xem"}</button></td></tr>`).join("") || `<tr><td colspan="7" class="py-6 text-center muted">Chưa có công nợ.</td></tr>`}
+  </tbody></table></div>`;
+  return head("Đối soát thu tiền", "Ghi nhận phiếu thu, phân bổ vào bảng kê, cập nhật công nợ; dư → Thu thừa. Mặc định xem tất cả khách hàng — chọn 1 khách để lập phiếu thu.") + `
+  <div class="card mb-4 flex flex-wrap items-center gap-2 p-3"><span class="text-sm font-medium">Khách hàng</span><select class="inp" style="width:280px" data-c="rc-cust"><option value="" ${all ? "selected" : ""}>Tất cả khách hàng</option>${scopedCustomers().map((c) => `<option value="${c.code}" ${c.code === rc.cust ? "selected" : ""}>${c.code} — ${esc(c.name)}</option>`).join("")}</select>${manage ? "" : `<span class="text-xs muted">(chỉ xem — vai trò của bạn không lập phiếu thu)</span>`}</div>
   ${rc.done ? `<div class="card mb-4 p-3" style="border-color:#059669">${esc(rc.done)}</div>` : ""}
   ${stats}${tabs}
-  ${rc.tab === "list" ? receiptListHtml(mine, manage) : `<div class="grid gap-4 ${manage ? "xl:grid-cols-[400px_1fr]" : ""}">${left}<section class="grid content-start gap-4">${debtTable}</section></div>`}`;
+  ${rc.tab === "list" ? receiptListHtml(mine, manage, all) : all ? custTable : `<div class="grid gap-4 ${manage ? "xl:grid-cols-[400px_1fr]" : ""}">${left}<section class="grid content-start gap-4">${debtTable}</section></div>`}`;
 }
 /** Danh sách phiếu thu đã nhập — tách khỏi form nhập; tìm, lọc ngày, trạng thái */
-function receiptListHtml(mine, manage) {
+function receiptListHtml(mine, manage, showCust) {
   const f = ui.rc.lf, t = f.q.trim().toLowerCase();
   const rows = mine.slice().sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : a.receivedAt > b.receivedAt ? -1 : b.id - a.id)).filter((r) => (!f.status || (f.status === "CANCELLED" ? r.status === "CANCELLED" : r.status !== "CANCELLED")) && (!f.from || r.receivedAt.slice(0, 10) >= f.from) && (!f.to || r.receivedAt.slice(0, 10) <= f.to)
     && (!t || [r.no, r.bankRef, r.payer, r.note, ...r.allocs.map((a) => S.statements.find((s) => s.id === a.sid)?.no)].some((x) => String(x || "").toLowerCase().includes(t))));
   const sum = rows.reduce((x, r) => x + r.amount, 0), over = rows.reduce((x, r) => x + (r.overpaid || 0), 0);
   return `<div class="mb-3 flex flex-wrap items-end gap-2"><input class="inp" style="width:320px" placeholder="Mã phiếu, mã giao dịch, người chuyển, mã bảng kê" value="${esc(f.q)}" data-c="rl-q"><input class="inp" type="date" style="width:150px" value="${f.from}" data-c="rl-from" aria-label="Từ ngày"><span class="muted pb-2">–</span><input class="inp" type="date" style="width:150px" value="${f.to}" data-c="rl-to" aria-label="Đến ngày"><select class="inp" style="width:160px" data-c="rl-status"><option value="ACTIVE" ${f.status === "ACTIVE" ? "selected" : ""}>Đang hiệu lực</option><option value="CANCELLED" ${f.status === "CANCELLED" ? "selected" : ""}>Đã hủy</option><option value="" ${!f.status ? "selected" : ""}>Tất cả</option></select></div>
-  <div class="card scroll"><table class="t"><thead><tr><th>Mã phiếu</th><th>Thời gian</th><th class="num">Số tiền</th><th>Phân bổ vào bảng kê</th><th class="num">Thu thừa</th><th>Mã GD / Người chuyển</th><th>Minh chứng</th>${manage ? "<th></th>" : ""}</tr></thead><tbody>
-  ${rows.map((r) => `<tr style="${r.status === "CANCELLED" ? "opacity:.55" : ""}"><td><b>${r.no}</b>${r.status === "CANCELLED" ? `<div>${badge("Đã hủy", "bad")}</div><div class="text-xs muted">${esc(r.cancelReason || "")}</div>` : ""}</td><td class="num">${V.viDate(r.receivedAt.slice(0, 10))} ${r.receivedAt.slice(11, 16)}</td><td class="num font-semibold">${money(r.amount)}</td><td class="text-xs muted">${r.allocs.map((a) => `${S.statements.find((s) => s.id === a.sid)?.no}: ${money(a.amount)}`).join(", ") || "—"}</td><td class="num" style="color:var(--accent)">${r.overpaid ? money(r.overpaid) : "—"}</td><td class="text-xs">${esc(r.bankRef)}${r.payer ? `<div class="muted">${esc(r.payer)}</div>` : ""}</td><td>${r.proofs.length ? r.proofs.map((p) => `<img src="${p}" alt="" class="inline-block h-8 w-8 rounded object-cover">`).join(" ") : '<span class="text-xs muted">—</span>'}</td>${manage ? `<td class="whitespace-nowrap">${r.status === "CANCELLED" ? "" : `<button class="btn g sm" data-a="rc-edit" data-id="${r.id}">Sửa</button><button class="btn g sm" data-a="rc-cancel" data-id="${r.id}">Hủy</button>`}</td>` : ""}</tr>`).join("") || `<tr><td colspan="8" class="py-4 text-center muted">Không có phiếu thu phù hợp.</td></tr>`}
+  <div class="card scroll"><table class="t"><thead><tr><th>Mã phiếu</th>${showCust ? "<th>Khách hàng</th>" : ""}<th>Thời gian</th><th class="num">Số tiền</th><th>Phân bổ vào bảng kê</th><th class="num">Thu thừa</th><th>Mã GD / Người chuyển</th><th>Minh chứng</th>${manage ? "<th></th>" : ""}</tr></thead><tbody>
+  ${rows.map((r) => `<tr style="${r.status === "CANCELLED" ? "opacity:.55" : ""}"><td><b>${r.no}</b>${r.status === "CANCELLED" ? `<div>${badge("Đã hủy", "bad")}</div><div class="text-xs muted">${esc(r.cancelReason || "")}</div>` : ""}</td>${showCust ? `<td class="whitespace-nowrap"><b>${r.customer}</b> <span class="text-xs muted">${esc(cust(r.customer)?.name || "")}</span></td>` : ""}<td class="num">${V.viDate(r.receivedAt.slice(0, 10))} ${r.receivedAt.slice(11, 16)}</td><td class="num font-semibold">${money(r.amount)}</td><td class="text-xs muted">${r.allocs.map((a) => `${S.statements.find((s) => s.id === a.sid)?.no}: ${money(a.amount)}`).join(", ") || "—"}</td><td class="num" style="color:var(--accent)">${r.overpaid ? money(r.overpaid) : "—"}</td><td class="text-xs">${esc(r.bankRef)}${r.payer ? `<div class="muted">${esc(r.payer)}</div>` : ""}</td><td>${r.proofs.length ? r.proofs.map((p) => `<img src="${p}" alt="" class="inline-block h-8 w-8 rounded object-cover">`).join(" ") : '<span class="text-xs muted">—</span>'}</td>${manage ? `<td class="whitespace-nowrap">${r.status === "CANCELLED" ? "" : `<button class="btn g sm" data-a="rc-edit" data-id="${r.id}">Sửa</button><button class="btn g sm" data-a="rc-cancel" data-id="${r.id}">Hủy</button>`}</td>` : ""}</tr>`).join("") || `<tr><td colspan="${showCust ? 9 : 8}" class="py-4 text-center muted">Không có phiếu thu phù hợp.</td></tr>`}
   </tbody></table></div><p class="mt-2 text-sm muted">${rows.length} phiếu · Tổng thu <b style="color:var(--ink)">${money(sum)} đ</b>${over ? ` · Thu thừa <b style="color:var(--accent)">${money(over)} đ</b>` : ""}</p>`;
 }
 
@@ -2364,10 +2382,19 @@ const A = {
   "stn-switch": (el) => { const n = ui.stNew; n.cust = el.dataset.id; n.sel = new Set(); stnLookup(n)?.ok.forEach((o) => n.sel.add(o.id)); render(); },
   "st-open": (el) => { ui.st = Number(el.dataset.id); render(); },
   "st-create": () => {
-    const n = ui.stNew;
-    const ids = S.orders.filter((o) => n.sel.has(o.id) && stnBase(o, n)), ds = ids.map(pd).sort(), byCode = !!stnLookup(n);
-    try { const st = createStatement(S, n.cust, ids.map((o) => o.id), byCode ? ds[0] : n.from || null, byCode ? ds.at(-1) : n.to || null); save(); ui.stNew = { cust: n.cust, from: "", to: "", q: "", sel: new Set() }; ui.stOpen = st.id; location.hash = "bang-ke"; toast(`Đã tạo ${st.name} (${st.items.length} đơn), chuyển “xuất bảng kê” và khóa giá các đơn.`); }
-    catch (e) { toast(e.message, "bad"); }
+    const n = ui.stNew, byCode = !!stnLookup(n);
+    const groups = stnGroups(S.orders.filter((o) => n.sel.has(o.id) && stnBase(o, n)));
+    const made = [];
+    for (const [code, os] of groups) {
+      const ds = os.map(pd).sort();
+      try { made.push(createStatement(S, code, os.map((o) => o.id), byCode ? ds[0] : n.from || ds[0], byCode ? ds.at(-1) : n.to || ds.at(-1))); }
+      catch (e) { toast(`${code}: ${e.message}`, "bad"); }
+    }
+    if (!made.length) return;
+    save(); ui.stNew = { cust: n.cust, from: "", to: "", q: "", sel: new Set() };
+    if (made.length === 1) ui.stOpen = made[0].id;
+    location.hash = "bang-ke";
+    toast(made.length === 1 ? `Đã tạo ${made[0].name} (${made[0].items.length} đơn), chuyển “xuất bảng kê” và khóa giá các đơn.` : `Đã tạo ${made.length} bảng kê: ${made.map((st) => st.no).join(", ")} — mỗi khách 1 bảng kê; các đơn đã khóa giá.`);
   },
   "st-xlsx": (el, e) => { e.stopPropagation(); downloadStatementXlsx(S.statements.find((x) => x.id === Number(el.dataset.id))).catch((err) => toast("Không tạo được file Excel: " + err.message, "bad")); },
   "st-search": () => { ui.stq.q = $("#st-q").value.trim(); render(); },
@@ -2460,6 +2487,7 @@ const A = {
   "rc-full": (el) => { const s = S.statements.find((x) => x.id === Number(el.dataset.id)); ui.rc.manual = true; ui.rc.alloc[s.id] = RF.formatThousands(String(s.total - s.paid)); rcRefresh(); },
   "rc-apply": () => { rcApplySuggestion(); rcRefresh(); },
   "rc-tab": (el) => { ui.rc.tab = el.dataset.v; ui.rc.done = null; render(); },
+  "rc-pick": (el) => { ui.rc = { ...ui.rc, cust: el.dataset.id, amount: "", alloc: {}, manual: false, proofs: [], done: null, tab: "form" }; render(); },
   "rc-proof-del": (el) => { ui.rc.proofs.splice(Number(el.dataset.i), 1); $("#rc-proofs").innerHTML = proofsHtml(); },
   "rc-save": () => {
     const rc = ui.rc, fd = new FormData($("#f-rc"));
