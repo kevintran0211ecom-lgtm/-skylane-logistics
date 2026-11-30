@@ -8,6 +8,7 @@ import { deleteProofs, uploadProof } from "@/lib/storage";
 import { DEFAULT_RECEIVED_ACCOUNT, parseReceivedAt, parseThousands } from "./format";
 import { applyCredit, cancelReceipt, ReceiptError, saveReceipt, todaySaigon, updateReceipt } from "./service";
 import { guard } from "@/lib/auth/session";
+import { addReceiveAccount } from "./accounts";
 
 const MAX_IMAGES = 5;
 const MAX_BYTES = 5 * 1024 * 1024;
@@ -162,5 +163,18 @@ export async function applyCreditAction(customerCode: string, _p: ActionState, f
     };
   } catch (e) {
     return fail(e, "Không dùng được tiền Thu thừa.");
+  }
+}
+
+/** Thêm nhanh tài khoản nhận (vd. Tiền mặt, TK ngân hàng khác) từ form phiếu thu */
+export async function addReceiveAccountAction(name: string): Promise<ActionState<{ name: string }>> {
+  const g = await guard("receipts.manage");
+  if (!g.ok) return g;
+  try {
+    const r = await addReceiveAccount(name);
+    revalidatePath("/doi-soat");
+    return { ok: true, message: r.existed ? `Tài khoản “${r.name}” đã có — đã chọn.` : `Đã thêm tài khoản nhận “${r.name}”.`, data: { name: r.name } };
+  } catch (e) {
+    return { ok: false, error: e instanceof ReceiptError ? e.message : dbErrorMessage(e, "Không thêm được tài khoản nhận.") };
   }
 }

@@ -310,6 +310,15 @@ export const statementItems = pgTable("statement_items", {
 // --- Phiếu thu ---------------------------------------------------------------
 export const paymentMethod = pgEnum("payment_method", ["CHUYEN_KHOAN", "TIEN_MAT", "KHAC"]);
 
+/** Danh mục tài khoản nhận tiền (unique theo lower(btrim(name)) — xem migration 009) */
+export const receiveAccounts = pgTable("receive_accounts", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  name: text("name").notNull(),
+  isActive: boolean("is_active").notNull().default(true),
+  sortOrder: integer("sort_order").notNull().default(100),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 export const receipts = pgTable("receipts", {
   id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
   receiptNo: text("receipt_no").notNull().unique(),

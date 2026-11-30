@@ -3,6 +3,7 @@ import { Card, PageHeader } from "@/components/ui/misc";
 import { buttonVariants } from "@/components/ui/button";
 import { listCustomerOptions } from "@/lib/catalog/queries";
 import { getCustomerDebt, listDebtByCustomer, previewReceiptNo } from "@/lib/receipts/service";
+import { listReceiveAccounts } from "@/lib/receipts/accounts";
 import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { ReconcileView } from "./reconcile-view";
@@ -15,7 +16,7 @@ export default async function ReconcilePage({ searchParams }: { searchParams: Pr
   const sp = await searchParams;
   const customers = await listCustomerOptions(user.saleScope);
   const customer = customers.find((c) => c.code === sp.customer);
-  const [debt, nextNo] = customer ? await Promise.all([getCustomerDebt(customer.code), previewReceiptNo()]) : [null, null];
+  const [debt, nextNo, accounts] = customer ? await Promise.all([getCustomerDebt(customer.code), previewReceiptNo(), listReceiveAccounts()]) : [null, null, []];
   // Mặc định: tất cả khách hàng → tổng quan công nợ theo khách
   const overview = customer ? null : await listDebtByCustomer(user.saleScope ? customers.map((c) => c.code) : undefined);
 
@@ -41,7 +42,7 @@ export default async function ReconcilePage({ searchParams }: { searchParams: Pr
         </form>
       </Card>
       {customer && debt && nextNo ? (
-        <ReconcileView key={`${customer.code}-${debt.history[0]?.id ?? 0}`} customer={customer} debt={debt} nextReceiptNo={nextNo} canManage={can(user.role, "receipts.manage")} />
+        <ReconcileView key={`${customer.code}-${debt.history[0]?.id ?? 0}`} customer={customer} debt={debt} nextReceiptNo={nextNo} canManage={can(user.role, "receipts.manage")} accounts={accounts} />
       ) : (
         <DebtOverview rows={overview ?? []} />
       )}

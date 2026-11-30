@@ -6,6 +6,7 @@ import { startTransition, useActionState, useCallback, useEffect, useMemo, useRe
 import { ClipboardPaste, ImagePlus, Pencil, Sparkles, Undo2, Wand2, X } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
 import { ApplyCreditForm, CancelReceiptForm, EditReceiptForm } from "./receipt-dialogs";
+import { AccountPicker } from "./account-picker";
 import { Button } from "@/components/ui/button";
 import { Field, Input, NativeSelect, Textarea } from "@/components/ui/form";
 import { Alert, Badge, Card, Table, TBody, TD, TH, THead, TR } from "@/components/ui/misc";
@@ -29,11 +30,14 @@ export function ReconcileView({
   debt,
   nextReceiptNo,
   canManage,
+  accounts,
 }: {
   customer: { code: string; name: string };
   debt: CustomerDebt;
   nextReceiptNo: string;
   canManage: boolean;
+  /** Danh mục tài khoản nhận */
+  accounts: string[];
 }) {
   const [state, action, pending] = useActionState(saveReceiptAction, null);
   const [amount, setAmount] = useState("");
@@ -195,7 +199,7 @@ export function ReconcileView({
           <Input value={`${customer.code} — ${customer.name}`} readOnly className="bg-muted" />
         </Field>
         <Field label="Tài khoản nhận" htmlFor="receivedAccount">
-          <Input id="receivedAccount" name="receivedAccount" defaultValue={DEFAULT_RECEIVED_ACCOUNT} />
+          <AccountPicker id="receivedAccount" accounts={accounts} defaultValue={accounts[0] ?? DEFAULT_RECEIVED_ACCOUNT} canAdd={canManage} />
         </Field>
         <Field label="Số tiền nhận (VND) *" htmlFor="amount" error={state && !state.ok ? state.fieldErrors?.amount : undefined}>
           <Input
@@ -404,7 +408,7 @@ export function ReconcileView({
         {dlg?.kind === "credit" && <ApplyCreditForm customerCode={customer.code} credit={Number(debt.credit)} open={debt.open} onDone={closeDlg} />}
       </Dialog>
       <Dialog open={dlg?.kind === "edit"} onOpenChange={(o) => !o && setDlg(null)} title={`Sửa phiếu thu ${dlgReceipt?.receiptNo ?? ""}`} className="max-w-3xl">
-        {dlg?.kind === "edit" && dlgReceipt && <EditReceiptForm key={dlgReceipt.id} receipt={dlgReceipt} open={debt.open} onDone={closeDlg} />}
+        {dlg?.kind === "edit" && dlgReceipt && <EditReceiptForm key={dlgReceipt.id} receipt={dlgReceipt} open={debt.open} accounts={accounts} onDone={closeDlg} />}
       </Dialog>
       <Dialog open={dlg?.kind === "cancel"} onOpenChange={(o) => !o && setDlg(null)} title={`Hủy phiếu thu ${dlgReceipt?.receiptNo ?? ""}`} className="max-w-lg">
         {dlg?.kind === "cancel" && dlgReceipt && <CancelReceiptForm key={dlgReceipt.id} receipt={dlgReceipt} onDone={closeDlg} />}
@@ -447,14 +451,14 @@ function ReceiptList({ history, canManage, onEdit, onCancel }: { history: Histor
       (!status || r.status === status) &&
       (!from || day(r.receivedAt) >= from) &&
       (!to || day(r.receivedAt) <= to) &&
-      (!term || [r.receiptNo, r.bankRef, r.payerName, r.allocations, r.note].some((x) => (x ?? "").toLowerCase().includes(term))),
+      (!term || [r.receiptNo, r.bankRef, r.payerName, r.receivedAccount, r.allocations, r.note].some((x) => (x ?? "").toLowerCase().includes(term))),
   );
   const sum = rows.reduce((t, r) => t + Number(r.amount), 0);
   const over = rows.reduce((t, r) => t + Number(r.overpaidAmount), 0);
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap items-end gap-2">
-        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Mã phiếu, mã giao dịch, người chuyển, mã bảng kê" className="w-80" aria-label="Tìm phiếu thu" />
+        <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Mã phiếu, mã GD, người chuyển, tài khoản nhận, mã bảng kê" className="w-80" aria-label="Tìm phiếu thu" />
         <Input type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="w-40" aria-label="Từ ngày" />
         <span className="pb-2 text-muted-foreground">–</span>
         <Input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="w-40" aria-label="Đến ngày" />
@@ -469,6 +473,7 @@ function ReceiptList({ history, canManage, onEdit, onCancel }: { history: Histor
           <TR className="hover:bg-transparent">
             <TH>Mã phiếu</TH>
             <TH>Thời gian</TH>
+            <TH>Tài khoản nhận</TH>
             <TH className="text-right">Số tiền</TH>
             <TH>Phân bổ vào bảng kê</TH>
             <TH className="text-right">Thu thừa</TH>
@@ -480,7 +485,7 @@ function ReceiptList({ history, canManage, onEdit, onCancel }: { history: Histor
         <TBody>
           {rows.length === 0 && (
             <TR>
-              <TD colSpan={8} className="h-16 text-center text-muted-foreground">
+              <TD colSpan={9} className="h-16 text-center text-muted-foreground">
                 Không có phiếu thu phù hợp.
               </TD>
             </TR>
@@ -496,6 +501,9 @@ function ReceiptList({ history, canManage, onEdit, onCancel }: { history: Histor
                 )}
               </TD>
               <TD className="whitespace-nowrap tabular-nums">{dt(r.receivedAt)}</TD>
+              <TD className="max-w-48 truncate text-xs" title={r.receivedAccount}>
+                {r.receivedAccount || "—"}
+              </TD>
               <TD className="text-right font-medium tabular-nums">{formatMoney(r.amount)}</TD>
               <TD className="max-w-72 text-xs text-muted-foreground">{r.allocations || "—"}</TD>
               <TD className="text-right tabular-nums text-blue-700">{Number(r.overpaidAmount) ? formatMoney(r.overpaidAmount) : "—"}</TD>

@@ -2,6 +2,8 @@
 
 export const RECEIPT_PREFIX = "SKLTHU";
 export const DEFAULT_RECEIVED_ACCOUNT = "MSB - 3812042003 (HOANG THU THAO)";
+/** Chuẩn hóa tên tài khoản nhận: bỏ khoảng trắng thừa */
+export const normalizeAccountName = (raw: string) => raw.trim().replace(/\s+/g, " ");
 
 /** SKLTHU + ddMMyy + 3 số thứ tự trong ngày. VD 25/11/2026 số 1 → SKLTHU251126001 */
 export function formatReceiptNo(day: string, seq: number): string {

@@ -740,3 +740,24 @@ ALTER TABLE order_drafts ADD COLUMN created_by_account UUID REFERENCES customer_
 -- Migration 008 (đã gộp): mỗi khách tối đa 1 tài khoản cổng
 DROP INDEX IF EXISTS ix_customer_accounts_customer;
 ALTER TABLE customer_accounts ADD CONSTRAINT uq_customer_accounts_customer UNIQUE (customer_code);
+
+-- Migration 009 (đã gộp): danh mục tài khoản nhận tiền
+CREATE TABLE IF NOT EXISTS receive_accounts (
+  id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name        TEXT NOT NULL CHECK (btrim(name) <> ''),
+  is_active   BOOLEAN NOT NULL DEFAULT true,
+  sort_order  INTEGER NOT NULL DEFAULT 100,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS uq_receive_accounts_name ON receive_accounts (lower(btrim(name)));
+
+INSERT INTO receive_accounts (name, sort_order) VALUES
+  ('MSB - 3812042003 (HOANG THU THAO)', 0),
+  ('Tiền mặt', 10)
+ON CONFLICT DO NOTHING;
+-- Tài khoản đã từng dùng trong phiếu thu cũ
+INSERT INTO receive_accounts (name)
+SELECT DISTINCT btrim(received_account) FROM receipts WHERE btrim(received_account) <> ''
+ON CONFLICT DO NOTHING;
+
+ALTER TABLE receive_accounts ENABLE ROW LEVEL SECURITY;

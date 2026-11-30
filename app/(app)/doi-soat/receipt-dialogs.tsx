@@ -9,6 +9,7 @@ import type { CustomerDebt } from "@/lib/receipts/service";
 import { formatThousands, parseThousands, suggestAllocation, vndToWords } from "@/lib/receipts/format";
 import { submitWithoutReset } from "@/lib/form-submit";
 import { cn, formatMoney } from "@/lib/utils";
+import { AccountPicker } from "./account-picker";
 
 type Receipt = CustomerDebt["history"][number];
 type Line = { statementId: number; statementNo: string; max: number };
@@ -94,7 +95,7 @@ export function CancelReceiptForm({ receipt, onDone }: { receipt: Receipt; onDon
 }
 
 // -----------------------------------------------------------------------------
-export function EditReceiptForm({ receipt, open, onDone }: { receipt: Receipt; open: CustomerDebt["open"]; onDone: Done }) {
+export function EditReceiptForm({ receipt, open, accounts, onDone }: { receipt: Receipt; open: CustomerDebt["open"]; accounts: string[]; onDone: Done }) {
   const [state, action, pending] = useActionState(updateReceiptAction.bind(null, receipt.id), null);
   useCloseOnSuccess(state, onDone);
   const [amount, setAmount] = useState(formatThousands(String(Math.round(Number(receipt.amount)))));
@@ -133,7 +134,7 @@ export function EditReceiptForm({ receipt, open, onDone }: { receipt: Receipt; o
           </NativeSelect>
         </Field>
         <Field label="Tài khoản nhận" htmlFor="e-account">
-          <Input id="e-account" name="receivedAccount" defaultValue={receipt.receivedAccount} />
+          <AccountPicker id="e-account" accounts={accounts} defaultValue={receipt.receivedAccount} canAdd />
         </Field>
         <Field label="Mã giao dịch / nội dung CK" htmlFor="e-bankRef">
           <Input id="e-bankRef" name="bankRef" defaultValue={receipt.bankRef ?? ""} />

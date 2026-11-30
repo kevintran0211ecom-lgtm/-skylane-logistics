@@ -87,6 +87,7 @@ function seed() {
       ["CT UK-NK", "KANGO", "CT", 150000], ["CT EU-A", "ALPHA", "CT", 6000], ["CT UK-CK", "KANGO", "CT", 150000],
     ].map(([code, supplier, service, dim]) => ({ code, name: code, supplier, service, mode: code.startsWith("CT UK") ? "ACTUAL_ONLY" : "MAX_ACTUAL_VOL", dim: String(dim) })),
     versions: [], orders: [], statements: [], receipts: [],
+    receiveAccounts: [RF.DEFAULT_RECEIVED_ACCOUNT, "Tiền mặt"],
   };
   let vid = 1;
   S.versions.push(buildVersion(vid++, "VNFZZXR", "COST", 0.97, "2026-10-01", "2026-10-31", { note: "Bảng giá YUN tháng 10 (đã kết thúc)" }));
@@ -441,6 +442,7 @@ let S = null;
 try { S = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { S = null; }
 const freshData = () => { const logs = S?.logs, seq = S?.logSeq; S = seed(); syncSheet("SKL116"); if (logs) { S.logs = logs; S.logSeq = seq; } }; // khách đã nhập sẵn vài đơn trên Google Sheet
 if (!S || !S.orders || !S.drafts) freshData();
+if (!Array.isArray(S.receiveAccounts)) S.receiveAccounts = [RF.DEFAULT_RECEIVED_ACCOUNT, "Tiền mặt"];
 // Sửa lỗi đồng bộ cũ: trước đây mọi khách dùng chung sheet mô phỏng của SKL116 → đơn #AP30xx bị nhập nhầm cho khách khác
 let fixedSync = 0;
 if (typeof S.sheetVisible === "number") { S.sheetSeen = { SKL116: S.sheetVisible }; delete S.sheetVisible; }
@@ -1913,7 +1915,7 @@ function vReconcile() {
   const stat = (l, v, col, big) => `<div class="card p-3"><p class="text-xs muted">${l}</p><p class="mt-1 font-semibold num" style="text-align:left;font-size:${big ? 20 : 17}px;color:${col || "var(--ink)"}">${money(v)}</p></div>`;
   const left = !manage ? "" : `<form id="f-rc" class="card grid h-fit gap-3 p-4" onsubmit="return false">
     <div class="flex items-center justify-between"><h2 class="font-semibold">Thông tin phiếu thu</h2>${badge(preview, "info")}</div>
-    <div class="grid grid-cols-2 gap-2"><label class="f"><span>Tài khoản nhận</span><input class="inp" name="account" value="${esc(RF.DEFAULT_RECEIVED_ACCOUNT)}"></label><label class="f"><span>Thời gian nhận tiền (theo bill CK)</span><input class="inp" type="datetime-local" name="receivedAt" value="${nowLocalVn()}" max="${nowLocalVn()}"></label></div>
+    <div class="grid grid-cols-2 gap-2">${accountPicker()}<label class="f"><span>Thời gian nhận tiền (theo bill CK)</span><input class="inp" type="datetime-local" name="receivedAt" value="${nowLocalVn()}" max="${nowLocalVn()}"></label></div>
     <label class="f"><span>Số tiền nhận (VND) *</span><input class="inp" id="rc-amount" inputmode="numeric" autocomplete="off" style="height:44px;text-align:right;font-size:18px;font-weight:600" value="${esc(rc.amount)}" placeholder="3.000.000" data-c="rc-amount"></label>
     <p class="-mt-1 text-xs italic muted" id="rc-words">${rc.amount ? "Bằng chữ: " + esc(RF.vndToWords(RF.parseThousands(rc.amount))) : ""}</p>
     <div class="grid grid-cols-2 gap-2"><label class="f"><span>Mã giao dịch / nội dung CK</span><input class="inp" name="bankRef" placeholder="FT2633…"></label><label class="f"><span>Người chuyển</span><input class="inp" name="payer"></label></div>
@@ -1944,14 +1946,23 @@ function vReconcile() {
   ${rc.tab === "list" ? receiptListHtml(mine, manage, all) : all ? custTable : `<div class="grid gap-4 ${manage ? "xl:grid-cols-[400px_1fr]" : ""}">${left}<section class="grid content-start gap-4">${debtTable}</section></div>`}`;
 }
 /** Danh sách phiếu thu đã nhập — tách khỏi form nhập; tìm, lọc ngày, trạng thái */
+/** Chọn tài khoản nhận (danh sách dùng chung) + thêm nhanh tài khoản mới (vd. Tiền mặt, TK ngân hàng khác) */
+function accountPicker(value = RF.DEFAULT_RECEIVED_ACCOUNT) {
+  const list = S.receiveAccounts.includes(value) || !value ? S.receiveAccounts : [...S.receiveAccounts, value];
+  return `<label class="f acc-pick"><span class="flex items-center justify-between">Tài khoản nhận <button type="button" class="text-xs" style="color:var(--brand)" data-a="acc-new">+ Thêm tài khoản</button></span>
+    <select class="inp" name="account">${list.map((a) => `<option ${a === value ? "selected" : ""}>${esc(a)}</option>`).join("")}</select>
+    <span class="acc-new-row mt-1 gap-1" style="display:none"><input class="inp" style="height:32px" placeholder="VD: Tiền mặt, VCB - 0123… (TÊN)" maxlength="80"><button type="button" class="btn sm" data-a="acc-add">Lưu</button></span></label>`;
+}
+const rcAccCell = (a) => (a ? esc(a) : "—");
+
 function receiptListHtml(mine, manage, showCust) {
   const f = ui.rc.lf, t = f.q.trim().toLowerCase();
   const rows = mine.slice().sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : a.receivedAt > b.receivedAt ? -1 : b.id - a.id)).filter((r) => (!f.status || (f.status === "CANCELLED" ? r.status === "CANCELLED" : r.status !== "CANCELLED")) && (!f.from || r.receivedAt.slice(0, 10) >= f.from) && (!f.to || r.receivedAt.slice(0, 10) <= f.to)
-    && (!t || [r.no, r.bankRef, r.payer, r.note, ...r.allocs.map((a) => S.statements.find((s) => s.id === a.sid)?.no)].some((x) => String(x || "").toLowerCase().includes(t))));
+    && (!t || [r.no, r.bankRef, r.payer, r.note, r.account, ...r.allocs.map((a) => S.statements.find((s) => s.id === a.sid)?.no)].some((x) => String(x || "").toLowerCase().includes(t))));
   const sum = rows.reduce((x, r) => x + r.amount, 0), over = rows.reduce((x, r) => x + (r.overpaid || 0), 0);
-  return `<div class="mb-3 flex flex-wrap items-end gap-2"><input class="inp" style="width:320px" placeholder="Mã phiếu, mã giao dịch, người chuyển, mã bảng kê" value="${esc(f.q)}" data-c="rl-q"><input class="inp" type="date" style="width:150px" value="${f.from}" data-c="rl-from" aria-label="Từ ngày"><span class="muted pb-2">–</span><input class="inp" type="date" style="width:150px" value="${f.to}" data-c="rl-to" aria-label="Đến ngày"><select class="inp" style="width:160px" data-c="rl-status"><option value="ACTIVE" ${f.status === "ACTIVE" ? "selected" : ""}>Đang hiệu lực</option><option value="CANCELLED" ${f.status === "CANCELLED" ? "selected" : ""}>Đã hủy</option><option value="" ${!f.status ? "selected" : ""}>Tất cả</option></select></div>
-  <div class="card scroll"><table class="t"><thead><tr><th>Mã phiếu</th>${showCust ? "<th>Khách hàng</th>" : ""}<th>Thời gian</th><th class="num">Số tiền</th><th>Phân bổ vào bảng kê</th><th class="num">Thu thừa</th><th>Mã GD / Người chuyển</th><th>Minh chứng</th>${manage ? "<th></th>" : ""}</tr></thead><tbody>
-  ${rows.map((r) => `<tr style="${r.status === "CANCELLED" ? "opacity:.55" : ""}"><td><b>${r.no}</b>${r.status === "CANCELLED" ? `<div>${badge("Đã hủy", "bad")}</div><div class="text-xs muted">${esc(r.cancelReason || "")}</div>` : ""}</td>${showCust ? `<td class="whitespace-nowrap"><b>${r.customer}</b> <span class="text-xs muted">${esc(cust(r.customer)?.name || "")}</span></td>` : ""}<td class="num">${V.viDate(r.receivedAt.slice(0, 10))} ${r.receivedAt.slice(11, 16)}</td><td class="num font-semibold">${money(r.amount)}</td><td class="text-xs muted">${r.allocs.map((a) => `${S.statements.find((s) => s.id === a.sid)?.no}: ${money(a.amount)}`).join(", ") || "—"}</td><td class="num" style="color:var(--accent)">${r.overpaid ? money(r.overpaid) : "—"}</td><td class="text-xs">${esc(r.bankRef)}${r.payer ? `<div class="muted">${esc(r.payer)}</div>` : ""}</td><td>${r.proofs.length ? r.proofs.map((p) => `<img src="${p}" alt="" class="inline-block h-8 w-8 rounded object-cover">`).join(" ") : '<span class="text-xs muted">—</span>'}</td>${manage ? `<td class="whitespace-nowrap">${r.status === "CANCELLED" ? "" : `<button class="btn g sm" data-a="rc-edit" data-id="${r.id}">Sửa</button><button class="btn g sm" data-a="rc-cancel" data-id="${r.id}">Hủy</button>`}</td>` : ""}</tr>`).join("") || `<tr><td colspan="${showCust ? 9 : 8}" class="py-4 text-center muted">Không có phiếu thu phù hợp.</td></tr>`}
+  return `<div class="mb-3 flex flex-wrap items-end gap-2"><input class="inp" style="width:320px" placeholder="Mã phiếu, mã GD, người chuyển, tài khoản nhận, mã bảng kê" value="${esc(f.q)}" data-c="rl-q"><input class="inp" type="date" style="width:150px" value="${f.from}" data-c="rl-from" aria-label="Từ ngày"><span class="muted pb-2">–</span><input class="inp" type="date" style="width:150px" value="${f.to}" data-c="rl-to" aria-label="Đến ngày"><select class="inp" style="width:160px" data-c="rl-status"><option value="ACTIVE" ${f.status === "ACTIVE" ? "selected" : ""}>Đang hiệu lực</option><option value="CANCELLED" ${f.status === "CANCELLED" ? "selected" : ""}>Đã hủy</option><option value="" ${!f.status ? "selected" : ""}>Tất cả</option></select></div>
+  <div class="card scroll"><table class="t"><thead><tr><th>Mã phiếu</th>${showCust ? "<th>Khách hàng</th>" : ""}<th>Thời gian</th><th>Tài khoản nhận</th><th class="num">Số tiền</th><th>Phân bổ vào bảng kê</th><th class="num">Thu thừa</th><th>Mã GD / Người chuyển</th><th>Minh chứng</th>${manage ? "<th></th>" : ""}</tr></thead><tbody>
+  ${rows.map((r) => `<tr style="${r.status === "CANCELLED" ? "opacity:.55" : ""}"><td><b>${r.no}</b>${r.status === "CANCELLED" ? `<div>${badge("Đã hủy", "bad")}</div><div class="text-xs muted">${esc(r.cancelReason || "")}</div>` : ""}</td>${showCust ? `<td class="whitespace-nowrap"><b>${r.customer}</b> <span class="text-xs muted">${esc(cust(r.customer)?.name || "")}</span></td>` : ""}<td class="num">${V.viDate(r.receivedAt.slice(0, 10))} ${r.receivedAt.slice(11, 16)}</td><td class="text-xs">${rcAccCell(r.account)}</td><td class="num font-semibold">${money(r.amount)}</td><td class="text-xs muted">${r.allocs.map((a) => `${S.statements.find((s) => s.id === a.sid)?.no}: ${money(a.amount)}`).join(", ") || "—"}</td><td class="num" style="color:var(--accent)">${r.overpaid ? money(r.overpaid) : "—"}</td><td class="text-xs">${esc(r.bankRef)}${r.payer ? `<div class="muted">${esc(r.payer)}</div>` : ""}</td><td>${r.proofs.length ? r.proofs.map((p) => `<img src="${p}" alt="" class="inline-block h-8 w-8 rounded object-cover">`).join(" ") : '<span class="text-xs muted">—</span>'}</td>${manage ? `<td class="whitespace-nowrap">${r.status === "CANCELLED" ? "" : `<button class="btn g sm" data-a="rc-edit" data-id="${r.id}">Sửa</button><button class="btn g sm" data-a="rc-cancel" data-id="${r.id}">Hủy</button>`}</td>` : ""}</tr>`).join("") || `<tr><td colspan="${showCust ? 10 : 9}" class="py-4 text-center muted">Không có phiếu thu phù hợp.</td></tr>`}
   </tbody></table></div><p class="mt-2 text-sm muted">${rows.length} phiếu · Tổng thu <b style="color:var(--ink)">${money(sum)} đ</b>${over ? ` · Thu thừa <b style="color:var(--accent)">${money(over)} đ</b>` : ""}</p>`;
 }
 
@@ -2434,12 +2445,25 @@ const A = {
     Object.assign(r, { status: "CANCELLED", cancelReason: $("#rcx-reason").value.trim(), allocs: [] });
     recalcPaid(S); save(); closeDialog(); ui.rc.done = `Đã hủy phiếu thu ${r.no}; công nợ trả về như trước khi nhận${ids.length ? ` (${statusList(ids)})` : ""}.`; render();
   },
+  "acc-new": (el) => { const row = $(".acc-new-row", el.closest(".acc-pick")), open = row.style.display === "none"; row.style.display = open ? "flex" : "none"; if (open) $("input", row).focus(); },
+  "acc-add": (el) => {
+    const box = el.closest(".acc-pick"), inp = $(".acc-new-row input", box), name = inp.value.trim().replace(/\s+/g, " ");
+    if (!name) return toast("Nhập tên tài khoản nhận.", "bad");
+    const found = S.receiveAccounts.find((a) => a.toLowerCase() === name.toLowerCase());
+    if (!found) { S.receiveAccounts.push(name); save(); }
+    const val = found || name, sel = $("select", box);
+    if (![...sel.options].some((o) => o.value === val)) sel.add(new Option(val, val));
+    // cập nhật các ô chọn khác đang mở
+    for (const other of $$(".acc-pick select")) if (![...other.options].some((o) => o.value === val)) other.add(new Option(val, val));
+    sel.value = val; inp.value = ""; $(".acc-new-row", box).style.display = "none";
+    toast(found ? `Tài khoản “${val}” đã có — đã chọn.` : `Đã thêm tài khoản nhận “${val}”.`);
+  },
   "rc-edit": (el) => {
     const r = S.receipts.find((x) => x.id === Number(el.dataset.id));
     const lines = [...r.allocs.map((a) => { const st = S.statements.find((s) => s.id === a.sid); return { sid: st.id, no: st.no, max: st.total - st.paid + Number(a.amount), v: a.amount }; }),
       ...openSts(r.customer).filter((st) => !r.allocs.some((a) => a.sid === st.id)).map((st) => ({ sid: st.id, no: st.no, max: st.total - st.paid, v: 0 }))];
     openDialog(`Sửa phiếu thu ${r.no}`, `<div class="grid gap-3" id="f-rce" data-id="${r.id}">
-      <div class="grid gap-3 sm:grid-cols-3"><label class="f"><span>Số tiền nhận (VND)</span><input class="inp" name="amount" data-c="fmt" value="${RF.formatThousands(String(r.amount))}" style="text-align:right;font-weight:600"></label><label class="f"><span>Mã giao dịch</span><input class="inp" name="bankRef" value="${esc(r.bankRef)}"></label><label class="f"><span>Người chuyển</span><input class="inp" name="payer" value="${esc(r.payer)}"></label><label class="f"><span>Thời gian nhận tiền (theo bill CK)</span><input class="inp" type="datetime-local" name="receivedAt" value="${isoToLocalVn(r.receivedAt)}" max="${nowLocalVn()}"></label></div>
+      <div class="grid gap-3 sm:grid-cols-3"><label class="f"><span>Số tiền nhận (VND)</span><input class="inp" name="amount" data-c="fmt" value="${RF.formatThousands(String(r.amount))}" style="text-align:right;font-weight:600"></label><label class="f"><span>Mã giao dịch</span><input class="inp" name="bankRef" value="${esc(r.bankRef)}"></label><label class="f"><span>Người chuyển</span><input class="inp" name="payer" value="${esc(r.payer)}"></label><label class="f"><span>Thời gian nhận tiền (theo bill CK)</span><input class="inp" type="datetime-local" name="receivedAt" value="${isoToLocalVn(r.receivedAt)}" max="${nowLocalVn()}"></label>${accountPicker(r.account)}</div>
       ${allocTable(lines)}<div class="flex justify-end gap-2"><button class="btn o" data-a="close">Hủy bỏ</button><button class="btn" data-a="rc-edit-save">Lưu thay đổi</button></div></div>`, true);
   },
   "rc-edit-save": () => {
@@ -2452,7 +2476,7 @@ const A = {
     if (!receivedAt) return toast("Nhập thời gian nhận tiền.", "bad");
     if (new Date(receivedAt) > new Date()) return toast("Thời gian nhận tiền không được ở tương lai.", "bad");
     const ids = [...r.allocs.map((a) => a.sid), ...allocs.map((a) => a.sid)];
-    Object.assign(r, { amount, receivedAt, bankRef: $("[name=bankRef]", box).value.trim(), payer: $("[name=payer]", box).value.trim(), allocs: allocs.map(({ sid, amount }) => ({ sid, amount })) });
+    Object.assign(r, { amount, receivedAt, bankRef: $("[name=bankRef]", box).value.trim(), payer: $("[name=payer]", box).value.trim(), account: $("[name=account]", box).value, allocs: allocs.map(({ sid, amount }) => ({ sid, amount })) });
     recalcPaid(S); save(); closeDialog(); ui.rc.done = `Đã sửa phiếu thu ${r.no}${r.overpaid ? `; Thu thừa ${money(r.overpaid)} đ` : ""}${ids.length ? ` (${statusList(ids)})` : ""}.`; render();
   },
   "credit-open": () => {
