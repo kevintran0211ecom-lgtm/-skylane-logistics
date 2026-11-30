@@ -14,7 +14,9 @@ const OVERDUE_TONE = { none: "text-muted-foreground", normal: "", warning: "font
 
 const dt = (s: string) => new Date(s).toLocaleString("vi-VN", { timeZone: "Asia/Saigon", dateStyle: "short", timeStyle: "short" });
 
-export function StatementsTable(props: { rows: StatementRow[]; total: number; page: number; pageSize: number }) {
+type Totals = { active: number; totalAmount: string; paidAmount: string; balanceAmount: string };
+
+export function StatementsTable(props: { rows: StatementRow[]; total: number; page: number; pageSize: number; totals: Totals; filtered: boolean }) {
   const columns = useMemo<ColumnDef<StatementRow, unknown>[]>(
     () => [
       {
@@ -79,5 +81,30 @@ export function StatementsTable(props: { rows: StatementRow[]; total: number; pa
     ],
     [],
   );
-  return <DataTable columns={columns} data={props.rows} total={props.total} page={props.page} pageSize={props.pageSize} empty="Chưa có bảng kê." />;
+  const t = props.totals;
+  const item = (k: string, v: string, tone = "text-foreground") => (
+    <span className="whitespace-nowrap">
+      {k}: <b className={`tabular-nums ${tone}`}>{v}</b>
+    </span>
+  );
+  return (
+    <DataTable
+      columns={columns}
+      data={props.rows}
+      total={props.total}
+      page={props.page}
+      pageSize={props.pageSize}
+      empty={props.filtered ? "Không có bảng kê phù hợp." : "Chưa có bảng kê."}
+      footer={
+        <div className="flex flex-wrap gap-x-5 gap-y-1 rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+          <b className="text-foreground">{props.filtered ? "Tổng theo bộ lọc" : "Tổng tất cả"}:</b>
+          {item("Số bảng kê", t.active.toLocaleString("vi-VN"))}
+          {item("Tổng tiền", formatMoney(t.totalAmount), "text-primary")}
+          {item("Đã thu", formatMoney(t.paidAmount), "text-emerald-700 dark:text-emerald-400")}
+          {item("Còn nợ", formatMoney(t.balanceAmount), Number(t.balanceAmount) > 0 ? "text-amber-700 dark:text-amber-400" : "text-foreground")}
+          <span className="text-muted-foreground/80">(chỉ tính bảng kê còn hiệu lực)</span>
+        </div>
+      }
+    />
+  );
 }

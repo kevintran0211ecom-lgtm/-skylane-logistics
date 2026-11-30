@@ -37,8 +37,8 @@ const FONT = "Times New Roman";
 const COLS = 11; // A..K
 /** Độ rộng cột theo mẫu Google Sheet (px → đơn vị Excel ≈ px/7) */
 const WIDTHS_PX = [56, 108, 130, 140, 90, 155, 78, 135, 135, 120, 145];
-const HEADERS = ["STT", "Thời gian", "Mã vận đơn", "Tracking", "Điểm Đến", "Người nhận", "Số kiện", "Trọng lượng tính phí", "Tuyến vận chuyển", "Chi phí", "Ghi chú"];
-const NOTES = [
+export const STATEMENT_HEADERS = ["STT", "Thời gian", "Mã vận đơn", "Tracking", "Điểm Đến", "Người nhận", "Số kiện", "Trọng lượng tính phí", "Tuyến vận chuyển", "Chi phí", "Ghi chú"];
+export const STATEMENT_NOTES = [
   "Để bảo vệ quyền lợi của quý khách hàng và tránh ảnh hưởng thời gian giao hàng, quý khách hàng vui lòng đối chiếu và thanh toán số tiền trên trong đúng thời gian quy định.",
   "Trong trường hợp quý khách hàng không thanh toán kịp thời dẫn đến việc giao hàng bị chậm trễ hoặc các vấn đề phát sinh khác, công ty chúng tôi không chịu bất kỳ trách nhiệm nào.",
 ];
@@ -81,7 +81,7 @@ export function layoutStatementSheet(wb: ExcelJS.Workbook, st: StatementSheetDat
 
   // --- Dòng 4: tiêu đề bảng 11 cột
   const head = ws.getRow(4);
-  HEADERS.forEach((h, i) => {
+  STATEMENT_HEADERS.forEach((h, i) => {
     const c = head.getCell(i + 1);
     c.value = h;
     c.font = font(11, true);
@@ -144,7 +144,7 @@ export function layoutStatementSheet(wb: ExcelJS.Workbook, st: StatementSheetDat
   ws.getCell(r, 1).value = "  LƯU Ý:";
   ws.getCell(r, 1).font = font(11, true);
   r++;
-  for (const n of NOTES) {
+  for (const n of STATEMENT_NOTES) {
     ws.mergeCells(r, 1, r, COLS);
     const c = ws.getCell(r, 1);
     c.value = n;

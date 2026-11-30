@@ -44,6 +44,7 @@ export function CreateStatementForm({
   orders,
   from,
   to,
+  preselectAll = false,
 }: {
   /** null = tất cả khách hàng → mỗi khách 1 bảng kê */
   customer: { code: string; name: string } | null;
@@ -51,10 +52,12 @@ export function CreateStatementForm({
   orders: UnbilledOrder[];
   from?: string;
   to?: string;
+  /** Tra theo mã: chọn sẵn mọi đơn đủ điều kiện (mặc định chỉ chọn đơn đã có giá) */
+  preselectAll?: boolean;
 }) {
   const router = useRouter();
   const [state, action, pending] = useActionState(createStatementAction, null);
-  const [selected, setSelected] = useState<Set<number>>(() => new Set(orders.filter((o) => Number(o.totalAmount) > 0).map((o) => o.id)));
+  const [selected, setSelected] = useState<Set<number>>(() => new Set(orders.filter((o) => preselectAll || Number(o.totalAmount) > 0).map((o) => o.id)));
   useEffect(() => {
     if (state?.ok && state.data) router.push(state.data.id ? `/bang-ke/${state.data.id}` : "/bang-ke");
   }, [state, router]);

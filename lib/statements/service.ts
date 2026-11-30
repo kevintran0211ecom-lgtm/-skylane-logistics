@@ -17,8 +17,9 @@ const todaySaigon = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Sai
  * customerCode: 1 khách · customerCodes: nhóm khách (phạm vi Sale) · allCustomers: tất cả.
  * Không truyền gì → rỗng (không bao giờ lộ đơn khách khác do thiếu tham số, vd. cổng khách hàng).
  */
-export async function listUnbilledOrders(f: { customerCode?: string; customerCodes?: string[]; allCustomers?: boolean; from?: string; to?: string }) {
+export async function listUnbilledOrders(f: { customerCode?: string; customerCodes?: string[]; allCustomers?: boolean; from?: string; to?: string; ids?: number[] }) {
   if (!f.customerCode && !f.allCustomers && !f.customerCodes?.length) return [];
+  if (f.ids && !f.ids.length) return [];
   return db
     .select({
       id: orders.id,
@@ -42,8 +43,10 @@ export async function listUnbilledOrders(f: { customerCode?: string; customerCod
       and(
         f.customerCode ? eq(orders.customerCode, f.customerCode) : f.customerCodes ? inArray(orders.customerCode, f.customerCodes) : undefined,
         eq(orders.debtStatus, "Chưa thanh toán"),
-        f.from ? gte(orders.pricingDate, f.from) : undefined,
-        f.to ? lte(orders.pricingDate, f.to) : undefined,
+        // Tra theo mã: bỏ qua khoảng ngày gửi
+        f.ids ? inArray(orders.id, f.ids) : undefined,
+        !f.ids && f.from ? gte(orders.pricingDate, f.from) : undefined,
+        !f.ids && f.to ? lte(orders.pricingDate, f.to) : undefined,
         // chưa nằm trong bảng kê hiệu lực nào (phòng dữ liệu cũ)
         sql`not exists (select 1 from statement_items si where si.order_id = "orders"."id" and si.is_active)`,
       ),
@@ -52,6 +55,29 @@ export async function listUnbilledOrders(f: { customerCode?: string; customerCod
     .limit(5000);
 }
 export type UnbilledOrder = Awaited<ReturnType<typeof listUnbilledOrders>>[number];
+
+/** Tạo bảng kê — tra nhiều mã: đơn khớp mã vận đơn hoặc tracking (trong phạm vi khách được xem) + bảng kê hiệu lực đang chứa đơn */
+export async function findOrdersByCodes(codes: string[], customerCodes?: string[]): Promise<import("./lookup").LookupOrder[]> {
+  if (!codes.length || (customerCodes && !customerCodes.length)) return [];
+  return db
+    .select({
+      id: orders.id,
+      billCode: orders.billCode,
+      trackingNumber: orders.trackingNumber,
+      customerCode: orders.customerCode,
+      debtStatus: orders.debtStatus,
+      statementNo: sql<string | null>`(select s.statement_no from statement_items si join statements s on s.id = si.statement_id
+        where si.order_id = "orders"."id" and si.is_active and s.status = 'ACTIVE' order by s.issued_at desc limit 1)`,
+    })
+    .from(orders)
+    .where(
+      and(
+        or(inArray(sql`upper(btrim(${orders.billCode}))`, codes), inArray(sql`upper(btrim(${orders.trackingNumber}))`, codes)),
+        customerCodes ? inArray(orders.customerCode, customerCodes) : undefined,
+      ),
+    )
+    .limit(codes.length * 3);
+}
 
 // =============================================================================
 // Tạo bảng kê — 1 transaction
@@ -244,10 +270,38 @@ function statementSearch(q?: string) {
   );
 }
 
+/** Lọc Công nợ (giống bản chạy thử): còn nợ, theo trạng thái công nợ, hoặc đã hủy */
+export const STATEMENT_DEBT_FILTERS = ["OPEN", "xuất bảng kê", "Thanh toán 1 phần", "Đã thanh toán", "CANCELLED"] as const;
+export type StatementDebtFilter = (typeof STATEMENT_DEBT_FILTERS)[number];
+
+function debtWhere(d?: StatementDebtFilter) {
+  if (!d) return undefined;
+  if (d === "CANCELLED") return eq(statements.status, "CANCELLED");
+  if (d === "OPEN") return and(eq(statements.status, "ACTIVE"), sql`${statements.balanceAmount} > 0`);
+  return and(eq(statements.status, "ACTIVE"), eq(statements.debtStatus, d));
+}
+
+/** Khoảng thời gian: "issued" = ngày tạo bảng kê (giờ VN); "period" = kỳ đơn hàng giao với khoảng chọn */
+function statementDateWhere(df: "issued" | "period" = "issued", from?: string, to?: string) {
+  if (!from && !to) return undefined;
+  const issuedDay = sql`(timezone('Asia/Saigon', ${statements.issuedAt}))::date`;
+  if (df === "period") {
+    return and(
+      to ? sql`coalesce(${statements.periodFrom}, ${issuedDay}) <= ${to}::date` : undefined,
+      from ? sql`coalesce(${statements.periodTo}, ${issuedDay}) >= ${from}::date` : undefined,
+    );
+  }
+  return and(from ? sql`${issuedDay} >= ${from}::date` : undefined, to ? sql`${issuedDay} <= ${to}::date` : undefined);
+}
+
 export async function listStatements(f: {
   q?: string;
   customerCode?: string;
   status?: "ACTIVE" | "CANCELLED";
+  debt?: StatementDebtFilter;
+  df?: "issued" | "period";
+  from?: string;
+  to?: string;
   saleUserId?: string | null;
   sort?: StatementSortKey;
   dir?: "asc" | "desc";
@@ -258,13 +312,15 @@ export async function listStatements(f: {
     statementSearch(f.q),
     f.customerCode ? eq(statements.customerCode, f.customerCode) : undefined,
     f.status ? eq(statements.status, f.status) : undefined,
+    debtWhere(f.debt),
+    statementDateWhere(f.df, f.from, f.to),
     f.saleUserId ? eq(customers.saleUserId, f.saleUserId) : undefined,
   );
   // Quá hạn = now − ngày tạo, chỉ khi còn hiệu lực & công nợ "xuất bảng kê"/"Thanh toán 1 phần" (khác → null, xếp cuối)
   const overdueCol = sql`case when ${statements.status} = 'ACTIVE' and ${statements.debtStatus} in ('xuất bảng kê', 'Thanh toán 1 phần') then now() - ${statements.issuedAt} end`;
   const sortCol = !f.sort ? null : f.sort === "overdue" ? overdueCol : statements[f.sort];
   const order = sortCol ? [f.dir === "asc" ? sql`${sortCol} asc nulls last` : sql`${sortCol} desc nulls last`, desc(statements.id)] : [desc(statements.issuedAt), desc(statements.id)];
-  const [rows, [{ count }]] = await Promise.all([
+  const [rows, [{ count, ...totals }]] = await Promise.all([
     db
       .select({
         id: statements.id,
@@ -289,12 +345,19 @@ export async function listStatements(f: {
       .limit(f.pageSize)
       .offset((f.page - 1) * f.pageSize),
     db
-      .select({ count: sql<number>`count(*)::int` })
+      .select({
+        count: sql<number>`count(*)::int`,
+        // Dòng tổng: chỉ bảng kê còn hiệu lực (giống bản chạy thử)
+        active: sql<number>`count(*) filter (where ${statements.status} = 'ACTIVE')::int`,
+        totalAmount: sql<string>`coalesce(sum(${statements.totalAmount}) filter (where ${statements.status} = 'ACTIVE'), 0)::text`,
+        paidAmount: sql<string>`coalesce(sum(${statements.paidAmount}) filter (where ${statements.status} = 'ACTIVE'), 0)::text`,
+        balanceAmount: sql<string>`coalesce(sum(${statements.balanceAmount}) filter (where ${statements.status} = 'ACTIVE'), 0)::text`,
+      })
       .from(statements)
       .innerJoin(customers, eq(customers.customerCode, statements.customerCode))
       .where(where),
   ]);
-  return { rows, total: count };
+  return { rows, total: count, totals };
 }
 
 /** Tìm nhiều mã: mã nào (mã bảng kê hoặc mã vận đơn) có trong hệ thống — để báo mã không tìm thấy */

@@ -2,9 +2,11 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Download } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { Alert, Badge, Card, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui/misc";
+import { Alert, Badge, Card, PageHeader } from "@/components/ui/misc";
 import { getStatement } from "@/lib/statements/service";
-import { BANK } from "@/lib/statements/format";
+import QRCode from "qrcode";
+import { BANK, BANK_QR_PAYLOAD } from "@/lib/statements/format";
+import { STATEMENT_HEADERS, STATEMENT_NOTES } from "@/lib/statements/excel-layout";
 import { viDate } from "@/lib/pricing/versioning";
 import { formatKg } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
@@ -20,6 +22,7 @@ export default async function StatementDetailPage({ params }: { params: Promise<
   if (!st || (user.saleScope && st.saleUserId !== user.saleScope)) notFound();
   const cur = st.currency === "USD" ? "USD" : "VND";
   const cancelled = st.status === "CANCELLED";
+  const qrSvg = cancelled ? "" : await QRCode.toString(BANK_QR_PAYLOAD, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
 
   return (
     <>
@@ -66,41 +69,81 @@ export default async function StatementDetailPage({ params }: { params: Promise<
         {st.note && <p className="col-span-full text-xs text-muted-foreground">{st.note}</p>}
       </Card>
 
-      <Table>
-        <THead>
-          <TR className="hover:bg-transparent">
-            {["STT", "Thời gian", "Mã vận đơn", "Tracking", "Điểm đến", "Người nhận", "Số kiện", "Trọng lượng tính phí", "Tuyến vận chuyển", "Chi phí", "Ghi chú"].map((h, i) => (
-              <TH key={h} className={[6, 7, 9].includes(i) ? "text-right" : undefined}>
-                {h}
-              </TH>
-            ))}
-          </TR>
-        </THead>
-        <TBody>
-          {st.items.map((it) => (
-            <TR key={it.id} className={it.isActive ? undefined : "text-muted-foreground"}>
-              <TD className="tabular-nums">{it.lineNo}</TD>
-              <TD className="whitespace-nowrap tabular-nums">{viDate(it.shippedDate)}</TD>
-              <TD className="font-medium">{it.billCode}</TD>
-              <TD>{it.snapshot?.trackingNumber}</TD>
-              <TD>{it.destinationIso2}</TD>
-              <TD className="max-w-40 truncate">{it.receiverName}</TD>
-              <TD className="text-right tabular-nums">{it.packageCount}</TD>
-              <TD className="text-right tabular-nums">{formatKg(it.billedWeight)}</TD>
-              <TD>{it.routeCode}</TD>
-              <TD className="text-right tabular-nums">{formatMoney(it.totalAmount, cur)}</TD>
-              <TD className="max-w-48 truncate">{it.snapshot?.note}</TD>
-            </TR>
+      <p className="mb-2 text-xs text-muted-foreground">
+        Xem trước bảng kê (bố cục mẫu SkyLane). Bấm “Tải Excel (.xlsx)” để tải file có logo và mã QR chuyển khoản MSB. Chi tiết là bản chụp lúc tạo bảng kê — không đổi khi đơn gốc được sửa sau này.
+      </p>
+      <div className="overflow-auto rounded-lg border">
+        {/* Giấy trắng chữ đen như bản in, kể cả ở chế độ tối */}
+        <div className="relative min-w-[980px] bg-white p-6 text-[14px] text-black">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="" width={64} height={60} className="absolute top-3.5 left-[18px]" />
+          <p className="mt-1.5 mb-0.5 text-center text-2xl font-bold">CÔNG TY TNHH SKYLANE LOGISTICS</p>
+          <p className="mb-2 text-center text-[26px] font-bold">BẢNG KÊ CHI TIẾT CƯỚC VẬN CHUYỂN</p>
+          <p className="mb-1.5 text-[15px] font-bold">
+            <span className="inline-block w-[150px] text-center">Tên khách hàng:</span>
+            {st.customerName}
+          </p>
+          <table className="w-full border-collapse [&_td]:border [&_td]:border-black [&_td]:px-1.5 [&_td]:py-1 [&_th]:border [&_th]:border-black [&_th]:px-1.5 [&_th]:py-1">
+            <thead>
+              <tr>
+                {STATEMENT_HEADERS.map((h) => (
+                  <th key={h} className="font-bold">
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {st.items.map((it) => (
+                <tr key={it.id} className={it.isActive ? undefined : "text-neutral-400"}>
+                  <td className="text-center tabular-nums">{it.lineNo}</td>
+                  <td className="text-center whitespace-nowrap tabular-nums">{viDate(it.shippedDate)}</td>
+                  <td>{it.billCode}</td>
+                  <td>{it.snapshot?.trackingNumber}</td>
+                  <td className="text-center">{it.destinationIso2}</td>
+                  <td>{it.receiverName}</td>
+                  <td className="text-center tabular-nums">{it.packageCount}</td>
+                  <td className="text-center tabular-nums">{formatKg(it.billedWeight)}</td>
+                  <td className="text-center">{it.routeCode}</td>
+                  <td className="text-right tabular-nums">{formatMoney(it.totalAmount, cur)}</td>
+                  <td>{it.snapshot?.note}</td>
+                </tr>
+              ))}
+              <tr>
+                <td colSpan={8} className="!border-0" />
+                <td className="text-center font-bold">TỔNG</td>
+                <td className="text-right font-bold tabular-nums">{formatMoney(st.totalAmount, cur)}</td>
+                <td className="text-center font-bold">{cur}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p className="mt-[22px] mb-1 font-bold">&nbsp;&nbsp;LƯU Ý:</p>
+          {STATEMENT_NOTES.map((n) => (
+            <p key={n} className="mb-1">
+              {n}
+            </p>
           ))}
-          <TR className="font-semibold hover:bg-transparent">
-            <TD colSpan={8} />
-            <TD className="text-center">TỔNG</TD>
-            <TD className="text-right tabular-nums">{formatMoney(st.totalAmount, cur)}</TD>
-            <TD className="text-center">{cur}</TD>
-          </TR>
-        </TBody>
-      </Table>
-      <p className="mt-2 text-xs text-muted-foreground">Chi tiết là bản chụp (snapshot) tại thời điểm tạo bảng kê — không đổi khi đơn gốc được sửa sau này.</p>
+          <div className="mt-5 flex items-start gap-8">
+            <div className="leading-[1.7]">
+              <p>Quý công ty vui lòng thanh toán theo tài khoản dưới đây:</p>
+              <p className="font-bold">TÀI KHOẢN NHẬN TIỀN:</p>
+              <p>Tên người nhận: {BANK.accountName}</p>
+              <p>Ngân hàng: {BANK.bankName}</p>
+              <p>Số tài khoản: {BANK.accountNo}</p>
+              <p>Nội dung chuyển khoản: {st.statementNo}</p>
+            </div>
+            {cancelled ? (
+              <b className="text-lg text-[#c00000]">BẢNG KÊ ĐÃ HỦY</b>
+            ) : (
+              <div className="w-[150px] text-center">
+                {/* QR mặc định của ngân hàng MSB (cố định) */}
+                <div className="size-[150px] [&_svg]:size-full" dangerouslySetInnerHTML={{ __html: qrSvg }} />
+                <i className="text-xs">Quét mã để chuyển khoản</i>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
     </>
   );
 }
