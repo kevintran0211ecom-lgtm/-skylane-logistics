@@ -12,6 +12,29 @@ import { submitWithoutReset } from "@/lib/form-submit";
 import { viDate } from "@/lib/pricing/versioning";
 import { formatKg } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
+import { sumOrders, type OrderTotals } from "@/lib/orders/totals";
+
+const totalsOf = (list: UnbilledOrder[]) =>
+  sumOrders(list.map((o) => ({ packageCount: o.packageCount, actualWeight: 0, billedWeight: o.billedWeight, shippedWeight: 0, costAmount: 0, sellAmount: o.totalAmount })));
+
+/** Thanh tổng hợp: số đơn, kiện, cân tính phí, tổng tiền (+ đơn chưa có giá) */
+function SumLine({ label, t, noPrice, strong }: { label: string; t: OrderTotals; noPrice: number; strong?: boolean }) {
+  const item = (k: string, v: string, tone = "text-foreground") => (
+    <span className="whitespace-nowrap">
+      {k}: <b className={`tabular-nums ${tone}`}>{v}</b>
+    </span>
+  );
+  return (
+    <div className={`flex flex-wrap items-center gap-x-4 gap-y-0.5 ${strong ? "text-sm font-medium" : "text-xs text-muted-foreground"}`}>
+      <b className="min-w-20 text-foreground">{label}:</b>
+      {item("Số đơn", t.orders.toLocaleString("vi-VN"))}
+      {item("Số kiện", t.packages.toLocaleString("vi-VN"))}
+      {item("Cân tính phí", `${formatKg(t.billedWeight)} kg`)}
+      {item("Tổng tiền", `${formatMoney(t.sellAmount)} VND`, "text-primary")}
+      {noPrice > 0 && item("Chưa có giá", String(noPrice), "text-amber-700")}
+    </div>
+  );
+}
 
 export function CreateStatementForm({
   customer,
@@ -32,8 +55,9 @@ export function CreateStatementForm({
   }, [state, router]);
 
   const picked = useMemo(() => orders.filter((o) => selected.has(o.id)), [orders, selected]);
-  const total = picked.reduce((t, o) => t + Number(o.totalAmount), 0);
-  const zero = picked.filter((o) => Number(o.totalAmount) === 0).length;
+  const pickedTotals = useMemo(() => totalsOf(picked), [picked]);
+  const listTotals = useMemo(() => totalsOf(orders), [orders]);
+  const noPrice = (list: UnbilledOrder[]) => list.filter((o) => Number(o.totalAmount) === 0).length;
   const allOn = orders.length > 0 && selected.size === orders.length;
   const toggle = (id: number) =>
     setSelected((s) => {
@@ -55,10 +79,9 @@ export function CreateStatementForm({
       <input type="hidden" name="to" value={to ?? ""} />
 
       <div className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-card p-3">
-        <div className="text-sm">
-          Đã chọn <span className="font-semibold">{picked.length}</span>/{orders.length} đơn · Tổng{" "}
-          <span className="text-base font-semibold text-primary">{formatMoney(total)} VND</span>
-          {zero > 0 && <span className="ml-2 text-amber-700">({zero} đơn chưa có giá)</span>}
+        <div className="grid gap-1">
+          <SumLine label="Đã chọn" t={pickedTotals} noPrice={noPrice(picked)} strong />
+          <SumLine label="Danh sách" t={listTotals} noPrice={noPrice(orders)} />
         </div>
         <div className="flex items-center gap-2">
           <Input name="note" placeholder="Ghi chú bảng kê (tuỳ chọn)" className="w-64" />
@@ -72,7 +95,7 @@ export function CreateStatementForm({
       </p>
       {state && !state.ok && <Alert tone="danger">{state.error}</Alert>}
 
-      <Table>
+      <Table stickyHead wrapClassName="max-h-[calc(100vh-260px)] min-h-60">
         <THead>
           <TR className="hover:bg-transparent">
             <TH className="w-9">

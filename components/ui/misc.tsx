@@ -61,9 +61,10 @@ export function PageHeader({ title, description, actions }: { title: string; des
 }
 
 // --- Bảng ---------------------------------------------------------------------
-export function Table({ className, ...props }: React.ComponentProps<"table">) {
+/** wrapClassName: lớp cho khung cuộn (VD max-h-[…] để tiêu đề cột đứng yên khi cuộn — kèm stickyHead) */
+export function Table({ className, wrapClassName, stickyHead, ...props }: React.ComponentProps<"table"> & { wrapClassName?: string; stickyHead?: boolean }) {
   return (
-    <div className="relative w-full overflow-auto rounded-lg border">
+    <div className={cn("relative w-full overflow-auto rounded-lg border", stickyHead && "[&_th]:sticky [&_th]:top-0 [&_th]:z-[1] [&_th]:bg-muted", wrapClassName)}>
       <table className={cn("w-full caption-bottom text-sm", className)} {...props} />
     </div>
   );
