@@ -33,7 +33,8 @@ npm run dev
 
 1. `.env`: điền `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`.
 2. Supabase → Authentication → Users → **Add user** (email + mật khẩu) cho tài khoản quản trị đầu tiên.
-3. Đăng nhập: khi bảng `app_users` còn trống, người đăng nhập đầu tiên tự được cấp **Admin**.
+3. Khai báo biến môi trường `BOOTSTRAP_ADMIN_EMAILS=<email đó>` (Vercel → Settings → Environment Variables), rồi đăng nhập: email trong danh sách tự được cấp **Admin**, **chỉ khi hệ thống chưa có Admin nào**. Email khác đăng nhập sẽ bị báo "chưa được cấp quyền". Có Admin rồi thì biến này không còn tác dụng.
+   - Bắt buộc: Supabase → Authentication → Sign In / Providers → **tắt "Allow new users to sign up"** (chỉ SkyLane tạo tài khoản).
 4. Admin tạo các tài khoản khác tại `/nguoi-dung` (Kế toán / Kho / Sale) và gán Sale cho khách hàng ở `/khach-hang`.
 
 Ma trận quyền nằm duy nhất ở `lib/auth/permissions.ts` (có test) và được kiểm tra ở cả trang, server action và API:

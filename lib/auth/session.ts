@@ -1,11 +1,12 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { db, registerActorResolver } from "@/lib/db";
 import { appUsers, customerAccounts } from "@/drizzle/schema";
 import { supabaseServer } from "@/lib/supabase/server";
 import { can, isScopedToOwnCustomers, ROLE_LABEL, type Permission, type Role } from "./permissions";
+import { canBootstrapAdmin } from "./bootstrap";
 
 export interface SessionUser {
   id: string;
@@ -24,7 +25,7 @@ export class ForbiddenError extends Error {
 
 /**
  * Người dùng hiện tại = tài khoản Supabase Auth + hồ sơ app_users (vai trò).
- * Khởi tạo: nếu bảng app_users còn trống, người đăng nhập đầu tiên được cấp ADMIN.
+ * Khởi tạo: chỉ email trong BOOTSTRAP_ADMIN_EMAILS được tự cấp ADMIN, khi chưa có Admin nào (lib/auth/bootstrap.ts).
  */
 /** Tài khoản Supabase Auth của request hiện tại (1 lần gọi / request) */
 export const getAuthUser = cache(async () => {
@@ -41,10 +42,13 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
 
   let [profile] = await db.select().from(appUsers).where(eq(appUsers.id, user.id));
   if (!profile) {
-    // Tài khoản cổng khách hàng không bao giờ là nhân viên (kể cả khi app_users còn trống)
+    // Tài khoản cổng khách hàng không bao giờ là nhân viên
     if (await isCustomerAccount(user.id)) return null;
-    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(appUsers);
-    if (n === 0) {
+    const allow = process.env.BOOTSTRAP_ADMIN_EMAILS;
+    const [{ n }] = allow
+      ? await db.select({ n: sql<number>`count(*)::int` }).from(appUsers).where(and(eq(appUsers.role, "ADMIN"), eq(appUsers.isActive, true)))
+      : [{ n: 1 }];
+    if (canBootstrapAdmin(user.email, allow, n > 0)) {
       [profile] = await db
         .insert(appUsers)
         .values({ id: user.id, email: user.email.toLowerCase(), fullName: user.email.split("@")[0], role: "ADMIN" })
