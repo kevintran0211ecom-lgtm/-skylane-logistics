@@ -159,7 +159,7 @@ export function ExportDialog({ open, onOpenChange, filter, total, selectedIds, s
     const fd = new FormData();
     fd.set("cols", keys.join(","));
     if (scope === "selected" && selectedIds.length) fd.set("ids", selectedIds.join(","));
-    const f: Record<string, string | undefined> = { q: filter.q || undefined, status: filter.status, df: filter.dateField, from: filter.from, to: filter.to, sort: filter.sort, dir: filter.dir };
+    const f: Record<string, string | undefined> = { q: filter.q || undefined, status: filter.status, df: filter.dateField, from: filter.from, to: filter.to, sort: filter.sort, dir: filter.dir, cust: filter.cust, asg: filter.asg, iso2: filter.iso2 };
     for (const [k, v] of Object.entries(f)) if (v) fd.set(k, v);
     try {
       const res = await fetch("/api/don-hang/xuat-excel", { method: "POST", body: fd });

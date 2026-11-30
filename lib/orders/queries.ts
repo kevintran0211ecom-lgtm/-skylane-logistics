@@ -10,6 +10,7 @@ import type { OrderTotals } from "./totals";
 export interface OrderFilter extends Partial<OrderListFilter> {
   saleUserId?: string | null; // SALE: chỉ khách mình phụ trách
   customerCode?: string | null; // Cổng khách hàng: chỉ đơn của khách đang đăng nhập
+  route?: string; // Cổng khách hàng: lọc theo tuyến vận chuyển báo khách
   page: number;
   pageSize: number;
 }
@@ -53,6 +54,8 @@ const SORT_COLUMN: Record<OrderSortKey, AnyColumn | SQL> = {
   profit: orders.profit,
   debtStatus: orders.debtStatus,
   createdAt: orders.createdAt,
+  receiverName: orders.receiverName,
+  goodsDescription: orders.goodsDescription,
 };
 
 function orderBy(f: Partial<OrderListFilter>): SQL[] {
@@ -63,7 +66,13 @@ function orderBy(f: Partial<OrderListFilter>): SQL[] {
 
 function whereOf(f: OrderFilter) {
   const scope = and(f.saleUserId ? eq(customers.saleUserId, f.saleUserId) : undefined, f.customerCode ? eq(orders.customerCode, f.customerCode) : undefined);
-  const base = and(searchWhere(f.q), dateWhere(f), scope); // dùng cho số đếm các tab trạng thái
+  const quick = and(
+    f.cust ? eq(orders.customerCode, f.cust) : undefined,
+    f.asg ? eq(orders.assignedRouteCode, f.asg) : undefined,
+    f.route ? eq(orders.routeCode, f.route) : undefined,
+    f.iso2 ? eq(orders.destinationIso2, f.iso2) : undefined,
+  );
+  const base = and(searchWhere(f.q), dateWhere(f), scope, quick); // dùng cho số đếm các tab trạng thái
   return { base, where: and(base, f.status ? eq(orders.status, f.status) : undefined) };
 }
 
@@ -98,6 +107,8 @@ export async function listOrders(f: OrderFilter) {
         priceLocked: orders.priceLocked,
         manualOverrides: orders.manualOverrides,
         receiverName: orders.receiverName,
+        goodsDescription: orders.goodsDescription,
+        goodsNameEn: orders.goodsNameEn,
         note: orders.note,
       })
       .from(orders)
@@ -222,6 +233,17 @@ export const listActiveRoutes = () =>
     .from(routes)
     .where(eq(routes.isActive, true))
     .orderBy(asc(routes.routeCode));
+
+/** Mã nước điểm đến đang có trong vận đơn (gợi ý lọc nhanh) — SALE: chỉ khách mình */
+export async function listOrderIso2(saleUserId?: string | null): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ iso2: orders.destinationIso2 })
+    .from(orders)
+    .innerJoin(customers, eq(customers.customerCode, orders.customerCode))
+    .where(saleUserId ? eq(customers.saleUserId, saleUserId) : undefined)
+    .orderBy(asc(orders.destinationIso2));
+  return rows.map((r) => r.iso2);
+}
 
 export const listOrderCustomers = (saleUserId?: string | null) =>
   db

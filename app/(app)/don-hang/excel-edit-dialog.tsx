@@ -37,7 +37,7 @@ export function ExcelEditDialog({ open, onOpenChange, filter, total, selectedIds
     const fd = new FormData();
     if (scope === "selected") fd.set("ids", selectedIds.join(","));
     if (scope === "empty") fd.set("empty", "1");
-    const f: Record<string, string | undefined> = { q: filter.q || undefined, status: filter.status, df: filter.dateField, from: filter.from, to: filter.to, sort: filter.sort, dir: filter.dir };
+    const f: Record<string, string | undefined> = { q: filter.q || undefined, status: filter.status, df: filter.dateField, from: filter.from, to: filter.to, sort: filter.sort, dir: filter.dir, cust: filter.cust, asg: filter.asg, iso2: filter.iso2 };
     if (scope === "filter") for (const [k, v] of Object.entries(f)) if (v) fd.set(k, v);
     try {
       const res = await fetch("/api/don-hang/sua-excel", { method: "POST", body: fd });

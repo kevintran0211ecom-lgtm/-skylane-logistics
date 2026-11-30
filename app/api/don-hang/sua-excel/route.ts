@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   const fd = await req.formData();
   const get = (k: string) => (typeof fd.get(k) === "string" ? String(fd.get(k)) : undefined);
   const ids = get("ids") ? get("ids")!.split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, MAX_ROWS) : null;
-  const filter = parseOrderFilter({ q: get("q"), status: get("status"), df: get("df"), from: get("from"), to: get("to"), sort: get("sort"), dir: get("dir") });
+  const filter = parseOrderFilter({ q: get("q"), status: get("status"), df: get("df"), from: get("from"), to: get("to"), sort: get("sort"), dir: get("dir"), cust: get("cust"), asg: get("asg"), iso2: get("iso2") });
   const rows = get("empty") ? [] : await listEditableOrders({ ...(ids ? { sort: filter.sort, dir: filter.dir, ids } : filter), saleUserId: user.saleScope }, MAX_ROWS);
   const grid = excelEditTemplateRows(rows, user.role);
   if (grid[0].length <= 2) return new Response("Vai trò của bạn không được sửa vận đơn.", { status: 403 });

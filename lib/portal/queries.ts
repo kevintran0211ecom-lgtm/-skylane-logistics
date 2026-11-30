@@ -3,7 +3,7 @@ import "server-only";
  * Truy vấn cổng khách hàng — LUÔN lọc theo mã khách của phiên, chỉ trả cột khách được thấy
  * (không giá gốc / lợi nhuận / tuyến chỉ định / nhà cung cấp / ghi chú nội bộ).
  */
-import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { customerAccounts, customers, orderDrafts, orderPackages, orders, pricingVersions, routes, statements } from "@/drizzle/schema";
 import { searchMode } from "@/lib/search";
@@ -139,8 +139,74 @@ export interface PortalListFilter {
   q?: string;
   from?: string;
   to?: string;
+  /** Lọc nhanh: tuyến, điểm đến (giống bản chạy thử) */
+  route?: string;
+  iso2?: string;
+  /** Bấm tiêu đề cột để sắp xếp */
+  sort?: PortalSortKey;
+  dir?: "asc" | "desc";
   page: number;
   pageSize: number;
+}
+
+export const PORTAL_SORT_KEYS = ["bill", "tracking", "route", "iso2", "status", "date", "receiver", "pkgs", "actual", "vol", "billed", "amount", "debt"] as const;
+export type PortalSortKey = (typeof PORTAL_SORT_KEYS)[number];
+
+const ORDER_SORT: Record<PortalSortKey, AnyColumn | SQL> = {
+  bill: orders.billCode,
+  tracking: orders.trackingNumber,
+  route: orders.routeCode,
+  iso2: orders.destinationIso2,
+  status: orders.status,
+  date: orders.pricingDate,
+  receiver: orders.receiverName,
+  pkgs: orders.packageCount,
+  actual: orders.actualWeight,
+  vol: orders.volumetricWeight,
+  billed: orders.billedWeight,
+  amount: orders.totalAmount,
+  debt: orders.debtStatus,
+};
+const draftField = (k: string) => sql`${orderDrafts.data}->>${k}`;
+const DRAFT_SORT: Partial<Record<PortalSortKey, AnyColumn | SQL>> = {
+  bill: orderDrafts.billCode,
+  tracking: draftField("trackingNumber"),
+  route: draftField("routeCode"),
+  iso2: draftField("destinationIso2"),
+  date: orderDrafts.createdAt,
+  receiver: draftField("receiverName"),
+  pkgs: sql`jsonb_array_length(${orderDrafts.data}->'packages')`,
+};
+const sortBy = (col: AnyColumn | SQL | undefined, dir: "asc" | "desc" | undefined) =>
+  col ? [dir === "asc" ? sql`${col} asc nulls last` : sql`${col} desc nulls last`] : [];
+
+/** Gợi ý lọc nhanh: tuyến & điểm đến khách đã dùng (vận đơn + đơn chờ) */
+export async function portalFilterOptions(customerCode: string) {
+  const [o, d] = await Promise.all([
+    db.selectDistinct({ route: orders.routeCode, iso2: orders.destinationIso2 }).from(orders).where(eq(orders.customerCode, customerCode)),
+    db
+      .selectDistinct({ route: sql<string>`${orderDrafts.data}->>'routeCode'`, iso2: sql<string>`${orderDrafts.data}->>'destinationIso2'` })
+      .from(orderDrafts)
+      .where(eq(orderDrafts.customerCode, customerCode)),
+  ]);
+  const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort();
+  return { routes: uniq([...o, ...d].map((r) => r.route)), iso2: uniq([...o, ...d].map((r) => r.iso2)) };
+}
+
+/** Tìm nhiều mã: những mã không có trong vận đơn / đơn chờ của khách */
+export async function portalFoundCodes(customerCode: string, codes: string[]): Promise<string[]> {
+  if (!codes.length) return [];
+  const [o, d] = await Promise.all([
+    db
+      .select({ b: orders.billCode, t: orders.trackingNumber })
+      .from(orders)
+      .where(and(eq(orders.customerCode, customerCode), or(inArray(orders.billCode, codes), inArray(sql`upper(${orders.trackingNumber})`, codes)))),
+    db
+      .select({ b: orderDrafts.billCode, t: sql<string | null>`${orderDrafts.data}->>'trackingNumber'` })
+      .from(orderDrafts)
+      .where(and(eq(orderDrafts.customerCode, customerCode), inArray(orderDrafts.billCode, codes))),
+  ]);
+  return [...o, ...d].flatMap((r) => [r.b, r.t ?? ""]).filter(Boolean);
 }
 
 function orderSearch(q?: string): SQL | undefined {
@@ -164,6 +230,8 @@ export async function listPortalOrders(customerCode: string, f: PortalListFilter
     orderSearch(f.q),
     f.from ? gte(orders.pricingDate, f.from) : undefined,
     f.to ? lte(orders.pricingDate, f.to) : undefined,
+    f.route ? eq(orders.routeCode, f.route) : undefined,
+    f.iso2 ? eq(orders.destinationIso2, f.iso2) : undefined,
   );
   const draftDay = sql`(${orderDrafts.createdAt} at time zone 'Asia/Saigon')::date`;
   const draftWhereBase = and(
@@ -171,6 +239,8 @@ export async function listPortalOrders(customerCode: string, f: PortalListFilter
     draftSearch(f.q),
     f.from ? sql`${draftDay} >= ${f.from}` : undefined,
     f.to ? sql`${draftDay} <= ${f.to}` : undefined,
+    f.route ? sql`${orderDrafts.data}->>'routeCode' = ${f.route}` : undefined,
+    f.iso2 ? sql`${orderDrafts.data}->>'destinationIso2' = ${f.iso2}` : undefined,
   );
 
   const [statusCounts, draftCounts] = await Promise.all([
@@ -191,7 +261,7 @@ export async function listPortalOrders(customerCode: string, f: PortalListFilter
       .select({ id: orderDrafts.id, billCode: orderDrafts.billCode, data: orderDrafts.data, createdAt: orderDrafts.createdAt, status: orderDrafts.status, rejectReason: orderDrafts.rejectReason })
       .from(orderDrafts)
       .where(where)
-      .orderBy(desc(orderDrafts.createdAt), desc(orderDrafts.id))
+      .orderBy(...sortBy(f.sort && DRAFT_SORT[f.sort], f.dir), desc(orderDrafts.createdAt), desc(orderDrafts.id))
       .limit(f.pageSize)
       .offset((f.page - 1) * f.pageSize);
     const list: PortalOrderRow[] = rows.map((r) => {
@@ -242,7 +312,7 @@ export async function listPortalOrders(customerCode: string, f: PortalListFilter
       })
       .from(orders)
       .where(where)
-      .orderBy(desc(orders.pricingDate), desc(orders.id))
+      .orderBy(...sortBy(f.sort && ORDER_SORT[f.sort], f.dir), desc(orders.pricingDate), desc(orders.id))
       .limit(f.pageSize)
       .offset((f.page - 1) * f.pageSize),
     db

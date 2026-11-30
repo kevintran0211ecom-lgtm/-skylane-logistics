@@ -25,6 +25,8 @@ export async function GET(req: Request) {
       dateField: "sent",
       from: isDate(sp.get("from")) ? sp.get("from")! : undefined,
       to: isDate(sp.get("to")) ? sp.get("to")! : undefined,
+      route: (sp.get("route") ?? "").trim().toUpperCase() || undefined,
+      iso2: (sp.get("iso2") ?? "").trim().toUpperCase().slice(0, 2) || undefined,
       dir: "desc",
     },
     null,

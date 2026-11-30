@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import { flexRender, getCoreRowModel, useReactTable, type ColumnDef, type RowSelectionState } from "@tanstack/react-table";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from "lucide-react";
+import { clampPage, PAGE_SIZES } from "@/lib/ui/paging";
 import { Button } from "@/components/ui/button";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/misc";
 import { cn } from "@/lib/utils";
@@ -26,6 +27,7 @@ export function DataTable<T>({
   footer,
   onRowContextMenu,
   freeze = 0,
+  sizeable = false,
 }: {
   columns: ColumnDef<T, unknown>[];
   data: T[];
@@ -41,6 +43,8 @@ export function DataTable<T>({
   onRowContextMenu?: (row: T, e: React.MouseEvent) => void;
   /** Số cột dữ liệu đầu tiên giữ cố định khi cuộn ngang (cột chọn tự giữ theo). Độ rộng lấy từ meta.width. */
   freeze?: number;
+  /** Cho chọn số dòng mỗi trang 50/100/300/500 (?size=) + nhập số trang */
+  sizeable?: boolean;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -206,18 +210,76 @@ export function DataTable<T>({
         </TBody>
       </Table>
       {footer}
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
         <span>Tổng {total.toLocaleString("vi-VN")} dòng</span>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {sizeable && (
+            <label className="flex items-center gap-1">
+              Hiển thị
+              <select
+                className="h-8 rounded-md border bg-card px-1.5 text-sm text-foreground"
+                value={pageSize}
+                aria-label="Số dòng mỗi trang"
+                onChange={(e) => {
+                  const q = new URLSearchParams(params.toString());
+                  q.set("size", e.target.value);
+                  q.delete("page");
+                  router.push(`${pathname}?${q}`);
+                }}
+              >
+                {PAGE_SIZES.map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+              dòng/trang
+            </label>
+          )}
+          {sizeable && (
+            <Button variant="outline" size="icon" onClick={() => go(1)} disabled={page <= 1} aria-label="Trang đầu">
+              <ChevronsLeft />
+            </Button>
+          )}
           <Button variant="outline" size="icon" onClick={() => go(page - 1)} disabled={page <= 1} aria-label="Trang trước">
             <ChevronLeft />
           </Button>
-          <span>
-            Trang {page}/{pageCount}
-          </span>
+          {sizeable ? (
+            <span className="flex items-center gap-1">
+              Trang
+              <input
+                key={page}
+                type="number"
+                min={1}
+                max={pageCount}
+                defaultValue={page}
+                aria-label="Số trang"
+                className="h-8 w-16 rounded-md border bg-card px-1.5 text-right text-sm text-foreground tabular-nums"
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter") return;
+                  const p = clampPage(e.currentTarget.value, pageCount);
+                  if (p && p !== page) go(p);
+                }}
+                onBlur={(e) => {
+                  const p = clampPage(e.currentTarget.value, pageCount);
+                  if (p && p !== page) go(p);
+                }}
+              />
+              / {pageCount}
+            </span>
+          ) : (
+            <span>
+              Trang {page}/{pageCount}
+            </span>
+          )}
           <Button variant="outline" size="icon" onClick={() => go(page + 1)} disabled={page >= pageCount} aria-label="Trang sau">
             <ChevronRight />
           </Button>
+          {sizeable && (
+            <Button variant="outline" size="icon" onClick={() => go(pageCount)} disabled={page >= pageCount} aria-label="Trang cuối">
+              <ChevronsRight />
+            </Button>
+          )}
         </div>
       </div>
     </div>

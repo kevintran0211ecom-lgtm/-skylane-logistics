@@ -7,6 +7,7 @@ import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import { Boxes, ChevronDown, Copy, Download, FileSpreadsheet, Inbox, Lock, PencilLine, Search, X } from "lucide-react";
 import { DataTable, type ColumnMeta } from "@/components/data-table";
 import { StatusTabs } from "@/components/status-tabs";
+import { ComboFilter } from "@/components/combo-filter";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Input, NativeSelect, Textarea } from "@/components/ui/form";
@@ -56,6 +57,8 @@ export function OrdersView(props: {
   notFound: string[];
   routes: RouteOption[];
   customers: CustomerOption[];
+  /** Gợi ý lọc nhanh: khách hàng (phạm vi được xem), tuyến chỉ định, điểm đến */
+  quick: { customers: [string, string][]; routes: [string, string][]; iso2: [string, string][] };
   perms: { showMoney: boolean; drafts: boolean; bulkFields: BulkField[]; editPackages: boolean; editLocked: boolean; editFields: OrderEditField[] };
   pendingDrafts: number;
 }) {
@@ -87,7 +90,7 @@ export function OrdersView(props: {
 
   const href = (patch: Partial<Record<string, string | undefined>>) => {
     const q = new URLSearchParams();
-    const cur: Record<string, string | undefined> = { q: filter.q || undefined, status: filter.status, df: filter.dateField !== "sent" ? filter.dateField : undefined, from: filter.from, to: filter.to, sort: filter.sort, dir: filter.sort ? filter.dir : undefined };
+    const cur: Record<string, string | undefined> = { q: filter.q || undefined, status: filter.status, df: filter.dateField !== "sent" ? filter.dateField : undefined, from: filter.from, to: filter.to, sort: filter.sort, dir: filter.sort ? filter.dir : undefined, cust: filter.cust, asg: filter.asg, iso2: filter.iso2, size: props.pageSize !== 300 ? String(props.pageSize) : undefined };
     for (const [k, v] of Object.entries({ ...cur, ...patch })) if (v) q.set(k, v);
     return `${pathname}${q.size ? `?${q}` : ""}`;
   };
@@ -116,6 +119,8 @@ export function OrdersView(props: {
       route: { label: "Tuyến", get: (o) => o.routeCode },
       iso2: { label: "Điểm đến", get: (o) => o.destinationIso2 },
       status: { label: "Trạng thái", get: (o) => o.status },
+      receiver: { label: "Người nhận", get: (o) => o.receiverName },
+      goods: { label: "Tên hàng", get: (o) => o.goodsDescription || o.goodsNameEn },
       date: { label: "Ngày gửi", get: (o) => viDate(o.pricingDate) },
       exported: { label: "Thời gian xuất hàng", get: (o) => dtVi(o.exportedAt) },
       pkgs: { label: "Số kiện", get: (o) => o.packageCount },
@@ -166,6 +171,21 @@ export function OrdersView(props: {
       },
       { id: "iso2", header: "Đến", meta: m({ sortKey: "destinationIso2" }), accessorKey: "destinationIso2" },
       { id: "status", header: "Trạng thái", meta: m({ sortKey: "status" }), cell: ({ row: { original: o } }) => <Badge tone={STATUS_TONE[o.status]}>{o.status}</Badge> },
+      {
+        id: "receiver",
+        header: "Người nhận",
+        meta: m({ sortKey: "receiverName" }),
+        cell: ({ row: { original: o } }) => <span className="block max-w-40 truncate" title={o.receiverName ?? undefined}>{o.receiverName || <span className="text-muted-foreground">–</span>}</span>,
+      },
+      {
+        id: "goods",
+        header: "Tên hàng",
+        meta: m({ sortKey: "goodsDescription" }),
+        cell: ({ row: { original: o } }) => {
+          const g = o.goodsDescription || o.goodsNameEn;
+          return <span className="block max-w-40 truncate" title={[o.goodsDescription, o.goodsNameEn].filter(Boolean).join(" / ") || undefined}>{g || <span className="text-muted-foreground">–</span>}</span>;
+        },
+      },
       { id: "date", header: "Ngày gửi", meta: m({ sortKey: "pricingDate" }), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap tabular-nums">{viDate(o.pricingDate)}</span> },
       { id: "exported", header: "Thời gian xuất hàng", meta: m({ sortKey: "exportedAt" }), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap tabular-nums">{dtVi(o.exportedAt) || "–"}</span> },
       { id: "pkgs", header: "Kiện", meta: right("packageCount"), cell: ({ row: { original: o } }) => <span className="tabular-nums">{o.packageCount}</span> },
@@ -240,7 +260,7 @@ export function OrdersView(props: {
   }, [perms]);
 
   const selTotals = sumOrders(pickedRows);
-  const filtered = !!(filter.q || filter.from || filter.to || filter.status);
+  const filtered = !!(filter.q || filter.from || filter.to || filter.status || filter.cust || filter.asg || filter.iso2);
 
   return (
     <>
@@ -301,8 +321,11 @@ export function OrdersView(props: {
         <Button type="submit" variant="outline">
           <Search /> Tìm
         </Button>
+        <ComboFilter key={`c-${filter.cust ?? ""}`} label="Khách hàng" value={filter.cust} options={props.quick.customers} width={200} onChange={(v) => router.push(href({ cust: v }))} />
+        <ComboFilter key={`a-${filter.asg ?? ""}`} label="Tuyến chỉ định" value={filter.asg} options={props.quick.routes} width={180} onChange={(v) => router.push(href({ asg: v }))} />
+        <ComboFilter key={`i-${filter.iso2 ?? ""}`} label="Điểm đến" value={filter.iso2} options={props.quick.iso2} width={130} onChange={(v) => router.push(href({ iso2: v }))} />
         {filtered && (
-          <Link href={href({ q: undefined, from: undefined, to: undefined, df: undefined, status: undefined })} className={buttonVariants({ variant: "ghost" })}>
+          <Link href={href({ q: undefined, from: undefined, to: undefined, df: undefined, status: undefined, cust: undefined, asg: undefined, iso2: undefined })} className={buttonVariants({ variant: "ghost" })}>
             <X /> Xóa lọc
           </Link>
         )}
@@ -380,6 +403,7 @@ export function OrdersView(props: {
         empty={filtered ? "Không có vận đơn phù hợp." : "Chưa có vận đơn. Đơn mới được nhận & xác nhận ở mục Đơn hàng dự báo."}
         selection={{ getRowId: (r) => String(r.id), selected, onChange: onSelect }}
         freeze={1}
+        sizeable
         onRowContextMenu={(row, e) => {
           e.preventDefault();
           setBox(boxAt(e.clientX, e.clientY, row, colFromEvent(e)));

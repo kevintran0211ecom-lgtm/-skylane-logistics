@@ -1,5 +1,7 @@
 import { PageHeader } from "@/components/ui/misc";
-import { listActiveRoutes, listOrderCodes, listOrderCustomers, listOrders } from "@/lib/orders/queries";
+import { listActiveRoutes, listOrderCodes, listOrderCustomers, listOrderIso2, listOrders } from "@/lib/orders/queries";
+import { parsePageSize } from "@/lib/ui/paging";
+import { ISO2_NAME } from "@/lib/labels";
 import { countPendingDrafts } from "@/lib/orders/drafts-service";
 import { parseOrderFilter } from "@/lib/orders/filters";
 import { ORDER_EDIT_FIELDS_BY_ROLE } from "@/lib/orders/edit";
@@ -9,23 +11,32 @@ import { requirePage } from "@/lib/auth/session";
 import { BULK_FIELDS_BY_ROLE, can } from "@/lib/auth/permissions";
 
 export const metadata = { title: "Quản lý vận đơn — SkyLane" };
-const PAGE_SIZE = 50;
 
 export default async function OrdersPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const user = await requirePage("orders.view");
   const sp = await searchParams;
   const page = Math.max(1, Number(sp.page) || 1);
   const filter = parseOrderFilter(sp);
+  const PAGE_SIZE = parsePageSize(sp.size, 300); // mặc định 300 dòng như bản chạy thử
   const mode = searchMode(filter.q);
   const editFields = [...ORDER_EDIT_FIELDS_BY_ROLE[user.role]];
-  const [{ rows, total, totals, counts }, routes, pendingDrafts, customers, found] = await Promise.all([
+  const [{ rows, total, totals, counts }, routes, pendingDrafts, customers, found, iso2s] = await Promise.all([
     listOrders({ ...filter, page, pageSize: PAGE_SIZE, saleUserId: user.saleScope }),
     listActiveRoutes(),
     can(user.role, "drafts.view") ? countPendingDrafts() : 0,
-    editFields.includes("customerCode") ? listOrderCustomers(user.saleScope) : [],
+    listOrderCustomers(user.saleScope),
     // Tìm nhiều mã: báo những mã không có trong hệ thống
     mode.kind === "codes" ? listOrderCodes({ q: filter.q, saleUserId: user.saleScope }, mode.codes.length * 2) : null,
+    listOrderIso2(user.saleScope),
   ]);
+  const quick = {
+    customers: customers.map((c): [string, string] => [c.code, `${c.code} — ${c.name}`]),
+    routes: [...new Set([...routes.map((r) => r.code), ...(filter.asg ? [filter.asg] : [])])].map((code): [string, string] => {
+      const r = routes.find((x) => x.code === code);
+      return [code, r ? `${code} · ${r.name} · ${r.serviceType}` : code];
+    }),
+    iso2: iso2s.map((c): [string, string] => [c, ISO2_NAME[c] ? `${c} — ${ISO2_NAME[c]}` : c]),
+  };
   const notFound = mode.kind === "codes" && found ? missingCodes(mode.codes, found.flatMap((f) => [f.billCode, f.trackingNumber])) : [];
 
   // Kho: loại bỏ tiền ngay ở server — không gửi xuống trình duyệt
@@ -54,7 +65,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
         filter={filter}
         notFound={notFound}
         routes={routes}
-        customers={customers.map((c) => ({ code: c.code, name: c.name, hasSync: false }))}
+        customers={editFields.includes("customerCode") ? customers.map((c) => ({ code: c.code, name: c.name, hasSync: false })) : []}
+        quick={quick}
         pendingDrafts={pendingDrafts}
       />
     </>

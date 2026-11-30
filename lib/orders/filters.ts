@@ -4,12 +4,13 @@
  *   ?status=…       trạng thái vận đơn
  *   ?df=sent|exported|created  &from=YYYY-MM-DD &to=YYYY-MM-DD   lọc thời gian (giờ VN)
  *   ?sort=billCode&dir=asc     sắp xếp cột (A→Z / Z→A)
+ *   ?cust=…  ?asg=…  ?iso2=…  lọc nhanh Khách hàng / Tuyến chỉ định / Điểm đến (TRIM + chữ hoa)
  */
 import { ORDER_STATUSES, type OrderStatus } from "./status";
 
 export const ORDER_SORT_KEYS = [
   "billCode", "trackingNumber", "customerCode", "customerName", "routeCode", "destinationIso2", "status", "pricingDate", "exportedAt",
-  "packageCount", "actualWeight", "volumetricWeight", "billedWeight", "shippedWeight", "sellAmount", "costAmount", "profit", "debtStatus", "createdAt",
+  "packageCount", "actualWeight", "volumetricWeight", "billedWeight", "shippedWeight", "sellAmount", "costAmount", "profit", "debtStatus", "createdAt", "receiverName", "goodsDescription",
 ] as const;
 export type OrderSortKey = (typeof ORDER_SORT_KEYS)[number];
 
@@ -28,7 +29,16 @@ export interface OrderListFilter {
   to?: string;
   sort?: OrderSortKey;
   dir: "asc" | "desc";
+  /** Lọc nhanh: mã khách hàng */
+  cust?: string;
+  /** Lọc nhanh: tuyến chỉ định */
+  asg?: string;
+  /** Lọc nhanh: mã nước điểm đến (ISO2) */
+  iso2?: string;
 }
+
+/** Mã lọc: TRIM + chữ hoa, rỗng → undefined */
+const code = (v: string | undefined, max: number) => (v ?? "").trim().toUpperCase().slice(0, max) || undefined;
 
 const isDate = (s: string | undefined): s is string => !!s && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
@@ -51,6 +61,9 @@ export function parseOrderFilter(sp: Record<string, string | string[] | undefine
     to,
     sort: (ORDER_SORT_KEYS as readonly string[]).includes(sort ?? "") ? (sort as OrderSortKey) : undefined,
     dir: one("dir") === "asc" ? "asc" : "desc",
+    cust: code(one("cust"), 50),
+    asg: code(one("asg"), 50),
+    iso2: code(one("iso2"), 2),
   };
 }
 

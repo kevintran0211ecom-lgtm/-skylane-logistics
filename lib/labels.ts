@@ -44,3 +44,6 @@ export function formatKg(v: string | number | null | undefined): string {
   const n = Number(v);
   return n.toLocaleString("vi-VN", { maximumFractionDigits: 3 });
 }
+
+/** Tên nước tiếng Việt (gợi ý lọc Điểm đến) — giống bản chạy thử */
+export const ISO2_NAME: Record<string, string> = { US: "Mỹ", GB: "Anh", CA: "Canada", AU: "Úc", DE: "Đức", FR: "Pháp", IT: "Ý", ES: "Tây Ban Nha", NL: "Hà Lan", JP: "Nhật Bản", KR: "Hàn Quốc", SG: "Singapore", NZ: "New Zealand" };

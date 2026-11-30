@@ -34,3 +34,12 @@ describe("Bộ lọc Vận đơn từ URL", () => {
     expect(dayRangeIso(undefined, undefined)).toEqual({ gte: undefined, lt: undefined });
   });
 });
+
+describe("parseOrderFilter — lọc nhanh Khách hàng / Tuyến chỉ định / Điểm đến", () => {
+  it("TRIM + chữ hoa, rỗng → không lọc, điểm đến tối đa 2 ký tự", () => {
+    const f = parseOrderFilter({ cust: " skl116 ", asg: "ups-han", iso2: "usa" });
+    expect([f.cust, f.asg, f.iso2]).toEqual(["SKL116", "UPS-HAN", "US"]);
+    const g = parseOrderFilter({ cust: "  ", asg: undefined });
+    expect([g.cust, g.asg, g.iso2]).toEqual([undefined, undefined, undefined]);
+  });
+});
