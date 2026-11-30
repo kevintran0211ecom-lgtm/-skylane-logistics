@@ -3,6 +3,7 @@
 import { useActionState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/form";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Alert } from "@/components/ui/misc";
 import { portalSignIn } from "@/lib/portal/actions";
 import { submitWithoutReset } from "@/lib/form-submit";
@@ -16,7 +17,7 @@ export function PortalLoginForm() {
         <Input id="email" name="email" type="email" autoComplete="username" required autoFocus />
       </Field>
       <Field label="Mật khẩu" htmlFor="password">
-        <Input id="password" name="password" type="password" autoComplete="current-password" required />
+        <PasswordInput id="password" name="password" autoComplete="current-password" required />
       </Field>
       <Button type="submit" disabled={pending}>
         {pending ? "Đang đăng nhập…" : "Đăng nhập"}

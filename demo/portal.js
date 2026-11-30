@@ -74,12 +74,18 @@ function pShell(view, content) {
     <div class="md:hidden mb-3"><select class="inp" data-pc="p-nav">${Object.entries(P_VIEWS).map(([k, [l]]) => `<option value="${k}" ${k === view ? "selected" : ""}>${l}</option>`).join("")}</select></div>
     <div class="fade">${content}</div></main></div>`;
 }
+/** Ô mật khẩu có nút con mắt xem / ẩn (data-a="pw-eye") */
+const pwInput = (attrs) => `<span class="relative block"><input class="inp" ${attrs} type="password" style="padding-right:36px"><button type="button" class="pw-eye" data-a="pw-eye" tabindex="-1" title="Hiện mật khẩu" aria-label="Hiện mật khẩu" aria-pressed="false" style="position:absolute;top:0;right:0;bottom:0;width:36px;display:flex;align-items:center;justify-content:center;color:var(--muted)">${EYE[0]}</button></span>`;
+const EYE = [
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 4.2A10 10 0 0 1 12 4c6.4 0 10 8 10 8a17 17 0 0 1-2.2 3.2M6.6 6.6A17 17 0 0 0 2 12s3.6 8 10 8a9.7 9.7 0 0 0 5.4-1.6"/><path d="M14.1 14.1a3 3 0 1 1-4.2-4.2"/><path d="m2 2 20 20"/></svg>',
+];
 const pCard = (inner) => `<div class="flex min-h-screen items-center justify-center p-4" style="background:var(--soft)"><div class="w-full max-w-sm"><div class="card p-8">${inner}</div><div class="mt-3">${demoBar()}</div></div></div>`;
 function pLoginScreen() {
   return pCard(`<div class="mb-6 flex flex-col items-center gap-2 text-center"><img src="${LOGO}" alt="SkyLane Logistics" width="72" height="68"><h1 class="text-lg font-semibold">Cổng khách hàng SkyLane</h1><p class="text-sm muted">Đặt đơn, theo dõi vận đơn và công nợ</p></div>
     <form id="f-plogin" class="grid gap-3" onsubmit="return false"><div id="p-login-err"></div>
       <label class="f"><span>Email</span><input class="inp" name="email" type="email" autocomplete="username" value="thanh@skl116.vn"></label>
-      <label class="f"><span>Mật khẩu</span><input class="inp" name="pw" type="password" autocomplete="current-password" placeholder="123456"></label>
+      <label class="f"><span>Mật khẩu</span>${pwInput('name="pw" autocomplete="current-password" placeholder="123456"')}</label>
       <button class="btn" data-a="p-login">Đăng nhập</button></form>
     <p class="mt-4 text-center text-xs muted">Chưa có tài khoản hoặc quên mật khẩu? Liên hệ nhân viên SkyLane phụ trách để được cấp lại.</p>
     <p class="mt-2 text-center text-xs muted">Thử: <b>thanh@skl116.vn</b> / <b>123456</b> (lần đầu — phải đổi mật khẩu) hoặc <b>nhat@minhnhat.vn</b> / <b>Minhnhat@2026</b>.</p>`);
@@ -88,9 +94,9 @@ function pPasswordScreen(s) {
   const first = s.acc.mustChange;
   return pCard(`<div class="mb-6 flex flex-col items-center gap-2 text-center"><img src="${LOGO}" alt="" width="56" height="53"><h1 class="text-lg font-semibold">${first ? "Đặt mật khẩu mới" : "Đổi mật khẩu"}</h1><p class="text-sm muted">${first ? "Đây là lần đăng nhập đầu tiên — vui lòng đổi mật khẩu mặc định để bảo vệ tài khoản." : `${esc(s.code)} · ${esc(s.email)}`}</p></div>
     <form id="f-ppw" class="grid gap-3" onsubmit="return false"><div id="p-pw-err"></div>
-      <label class="f"><span>${first ? "Mật khẩu hiện tại (mặc định 123456)" : "Mật khẩu hiện tại"}</span><input class="inp" name="current" type="password" autocomplete="current-password"></label>
-      <label class="f"><span>Mật khẩu mới</span><input class="inp" name="pw" type="password" autocomplete="new-password"><span class="text-xs muted">Tối thiểu 8 ký tự, không dùng 123456</span></label>
-      <label class="f"><span>Nhập lại mật khẩu mới</span><input class="inp" name="confirm" type="password" autocomplete="new-password"></label>
+      <label class="f"><span>${first ? "Mật khẩu hiện tại (mặc định 123456)" : "Mật khẩu hiện tại"}</span>${pwInput('name="current" autocomplete="current-password"')}</label>
+      <label class="f"><span>Mật khẩu mới</span>${pwInput('name="pw" autocomplete="new-password"')}<span class="text-xs muted">Tối thiểu 8 ký tự, không dùng 123456</span></label>
+      <label class="f"><span>Nhập lại mật khẩu mới</span>${pwInput('name="confirm" autocomplete="new-password"')}</label>
       <button class="btn" data-a="p-pw">Lưu mật khẩu mới</button>${first ? "" : `<a href="#kh" class="text-center text-sm muted">← Quay lại</a>`}</form>`);
 }
 
@@ -441,6 +447,13 @@ Object.assign(A, {
     if (!a.active) return err("Tài khoản đã bị khóa — vui lòng liên hệ SkyLane.");
     a.lastLogin = new Date().toISOString(); S.me = `acc:${a.id}`; save();
     location.hash = a.mustChange ? "kh-doi-mat-khau" : "kh"; render();
+  },
+  "pw-eye": (el) => {
+    const inp = el.previousElementSibling, show = inp.type === "password";
+    inp.type = show ? "text" : "password";
+    el.innerHTML = EYE[show ? 1 : 0];
+    el.title = el.ariaLabel = show ? "Ẩn mật khẩu" : "Hiện mật khẩu";
+    el.setAttribute("aria-pressed", String(show));
   },
   "p-pw": () => {
     const s = pS(), fd = new FormData($("#f-ppw")), first = s.acc.mustChange;
