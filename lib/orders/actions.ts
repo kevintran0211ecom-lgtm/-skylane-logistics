@@ -13,6 +13,7 @@ import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { repriceMessage, repriceOrders, type RepriceReport } from "./reprice";
 import { parseOrderEdit } from "./edit";
+import { applyOrderEdit, OrderEditError } from "./edit-service";
 import { getOrderDetail, listOrderCodes, type OrderDetail } from "./queries";
 import type { OrderListFilter } from "./filters";
 
@@ -152,44 +153,7 @@ export async function updateOrderAction(_p: ActionState<RepriceReport>, fd: Form
   const p = parsed.plan;
   try {
     const report = await db.transaction(async (tx) => {
-      const [o] = await tx
-        .select({
-          rowVersion: orders.rowVersion,
-          priceLocked: orders.priceLocked,
-          debtStatus: orders.debtStatus,
-          customerCode: orders.customerCode,
-          routeCode: orders.routeCode,
-          manualOverrides: orders.manualOverrides,
-        })
-        .from(orders)
-        .where(eq(orders.id, p.id))
-        .for("update");
-      if (!o) throw new OrderEditError("Không tìm thấy vận đơn.");
-      if (o.rowVersion !== p.rowVersion) throw new OrderEditError("Đơn vừa được người khác cập nhật — đóng cửa sổ và mở lại để xem dữ liệu mới.");
-      if (o.priceLocked && !can(g.user.role, "orders.editLocked")) throw new OrderEditError("Đơn đã khóa giá — chỉ Admin hoặc Kế toán được sửa.");
-      if (p.set.customerCode && p.set.customerCode !== o.customerCode && o.debtStatus !== "Chưa thanh toán")
-        throw new OrderEditError("Đơn đã lên bảng kê — không đổi được khách hàng. Hủy bảng kê trước nếu cần.");
-
-      const set: Record<string, unknown> = { ...p.set, updatedBy: g.user.id };
-      if ("assignedRouteCode" in p.set && p.set.assignedRouteCode === null) set.assignedRouteCode = p.set.routeCode ?? o.routeCode;
-      // Giá bán / giá gốc: số = ghi đè thủ công; trống = bỏ ghi đè (tự tính lại theo bảng giá)
-      const ov = new Set(o.manualOverrides);
-      for (const [field, key] of [["sellAmount", "sell_amount"], ["costAmount", "cost_amount"]] as const) {
-        const v = p[field];
-        if (v === undefined) continue;
-        if (v === null) ov.delete(key);
-        else {
-          ov.add(key);
-          set[field] = v;
-        }
-      }
-      if (p.sellAmount !== undefined || p.costAmount !== undefined) set.manualOverrides = [...ov].sort();
-
-      await tx.update(orders).set(set).where(eq(orders.id, p.id));
-      if (p.packages) {
-        await tx.delete(orderPackages).where(eq(orderPackages.orderId, p.id));
-        if (p.packages.length) await tx.insert(orderPackages).values(p.packages.map((k, i) => ({ orderId: p.id, seq: i + 1, ...k })));
-      }
+      await applyOrderEdit(tx, p, g.user);
       return p.affectsPricing ? repriceOrders(tx, [p.id]) : { repriced: 0, locked: 0, failed: [] };
     });
     revalidatePath("/don-hang");
@@ -200,7 +164,6 @@ export async function updateOrderAction(_p: ActionState<RepriceReport>, fd: Form
     return { ok: false, error: dbErrorMessage(e, "Không lưu được vận đơn.") };
   }
 }
-class OrderEditError extends Error {}
 
 /** Mã vận đơn của tất cả đơn theo bộ lọc hiện tại (menu Sao chép → Tất cả dòng) */
 export async function listOrderCodesAction(filter: Partial<OrderListFilter>): Promise<{ ok: true; codes: string[]; truncated: boolean } | { ok: false; error: string }> {

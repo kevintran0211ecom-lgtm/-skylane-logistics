@@ -3,7 +3,7 @@
 // Module thật của dự án (biên dịch từ lib/*.ts)
 // =============================================================================
 const E = __M.engine, IX = __M.importExcel, V = __M.versioning, IP = __M.importParse, SF = __M.statementFmt, RF = __M.receiptFmt, P = __M.permissions;
-const SL = __M.search, TT = __M.totals, ED = __M.edit, XL = __M.excelLayout, PT = __M.priceTemplate, OT = __M.orderTemplate, GT = __M.groupTable, RS = __M.repriceSummary, QI = __M.quoteInput, SQ = __M.sellQuote, OX = __M.orderExport, QR = __M.portalRules;
+const SL = __M.search, TT = __M.totals, ED = __M.edit, XL = __M.excelLayout, PT = __M.priceTemplate, OT = __M.orderTemplate, GT = __M.groupTable, RS = __M.repriceSummary, QI = __M.quoteInput, SQ = __M.sellQuote, OX = __M.orderExport, QR = __M.portalRules, XE = __M.excelEdit;
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -992,7 +992,7 @@ function vOrders() {
   const isoOpts = [...new Set(scoped.map((o) => o.iso2).filter(Boolean))].sort().map((c) => [c, ISO_NAME[c] ? `${c} — ${ISO_NAME[c]}` : c]);
   const qset = (k) => (v) => { ui.orders[k] = v; ui.orders.page = 1; render(); };
   return `<h1 class="sr-only">Quản lý vận đơn</h1><div class="mb-2 flex flex-wrap items-end justify-between gap-x-2 border-b line"><div class="flex flex-wrap">${tabs}</div>
-  <div class="mb-1 ml-auto flex flex-wrap items-center gap-1.5" id="o-acts">${f.sel.size ? `<span class="text-sm muted">Đã chọn <b style="color:var(--ink)">${f.sel.size}</b></span><button class="btn g sm" data-a="sel-clear">Bỏ chọn</button>` : ""}<button class="btn o sm" data-a="copy-menu">Sao chép ▾</button><button class="btn o sm" data-a="exp-open" title="Tải xuống file Excel, tự chọn cột">⬇ Excel</button>${bulk ? `<button class="btn o sm" data-a="bulk-open" title="Sửa đổi hàng loạt các đơn đã chọn" ${f.sel.size ? "" : "disabled"}>Sửa hàng loạt${f.sel.size ? ` (${f.sel.size})` : ""}</button>` : ""}${can("drafts.view") ? `<a class="btn o sm" href="#don-du-bao" title="Nhận đơn mới (Đơn hàng dự báo)">Đơn mới${pendingDrafts() ? ` <span class="b b-info">${pendingDrafts()}</span>` : ""}</a>` : ""}</div></div>
+  <div class="mb-1 ml-auto flex flex-wrap items-center gap-1.5" id="o-acts">${f.sel.size ? `<span class="text-sm muted">Đã chọn <b style="color:var(--ink)">${f.sel.size}</b></span><button class="btn g sm" data-a="sel-clear">Bỏ chọn</button>` : ""}<button class="btn o sm" data-a="copy-menu">Sao chép ▾</button><button class="btn o sm" data-a="exp-open" title="Tải xuống file Excel, tự chọn cột">⬇ Excel</button>${ED.ORDER_EDIT_FIELDS_BY_ROLE[me().role].length ? `<button class="btn o sm" data-a="xe-open" title="Tải file mẫu, sửa / bổ sung thông tin nhiều đơn rồi tải lên">✎ Sửa bằng Excel</button>` : ""}${bulk ? `<button class="btn o sm" data-a="bulk-open" title="Sửa đổi hàng loạt các đơn đã chọn" ${f.sel.size ? "" : "disabled"}>Sửa hàng loạt${f.sel.size ? ` (${f.sel.size})` : ""}</button>` : ""}${can("drafts.view") ? `<a class="btn o sm" href="#don-du-bao" title="Nhận đơn mới (Đơn hàng dự báo)">Đơn mới${pendingDrafts() ? ` <span class="b b-info">${pendingDrafts()}</span>` : ""}</a>` : ""}</div></div>
   <div class="mb-2 flex flex-wrap items-start gap-2" id="o-filter">
     <textarea class="inp" id="o-q" rows="${Math.min(6, Math.max(1, f.q.split("\n").length))}" title="Mã vận đơn / tracking / khách hàng — dán nhiều mã, mỗi dòng 1 mã (Ctrl+Enter để tìm)" style="width:220px;height:auto;min-height:32px;padding:6px 8px;font-family:ui-monospace,monospace;font-size:12px;resize:vertical;line-height:1.35" placeholder="Mã vận đơn / tracking / KH">${esc(f.q)}</textarea>
     <select class="inp osel" id="o-df" style="width:140px" title="Tra cứu thời gian theo">${Object.entries(DATE_FIELDS).map(([k, v]) => `<option value="${k}" ${f.df === k ? "selected" : ""}>${v}</option>`).join("")}</select><input class="inp osel" type="date" id="o-from" value="${f.from}" style="width:128px" aria-label="Từ ngày" title="Từ ngày"><input class="inp osel" type="date" id="o-to" value="${f.to}" style="width:128px" aria-label="Đến ngày" title="Đến ngày">
@@ -1256,6 +1256,23 @@ function odDialog(o) {
   if (!ok("packages")) $$("#pks input, #pks button").forEach((i) => (i.disabled = true));
   $("#f-od").dataset.rv = o.rowVersion || 1;
 }
+/** Áp 1 kế hoạch sửa (ED.parseOrderEdit) vào đơn — dùng chung Sửa 1 vận đơn & Sửa bằng Excel */
+function applyOrderPlan(o, p) {
+  const prevStatus = o.status;
+  for (const [f, v] of Object.entries(p.set)) o[OD_MAP[f]] = v ?? "";
+  if ("assignedRouteCode" in p.set && !p.set.assignedRouteCode) o.assigned = o.route;
+  if ("shippedAt" in p.set) o.shippedAt = p.set.shippedAt;
+  if ("exportedAt" in p.set) o.exportedAt = p.set.exportedAt;
+  o.exportedAt = ED.exportedAtOnStatus(prevStatus, o.status, o.exportedAt || null, new Date().toISOString());
+  if (p.packages) o.packages = p.packages.map((k) => ({ l: k.lengthCm, w: k.widthCm, h: k.heightCm, kg: k.actualWeight }));
+  for (const [f, key, col] of [["sellAmount", "sell_amount", "sell"], ["costAmount", "cost_amount", "cost"]]) {
+    if (p[f] === undefined) continue;
+    if (p[f] === null) o.overrides = o.overrides.filter((x) => x !== key);
+    else { o[col] = p[f]; if (!o.overrides.includes(key)) o.overrides.push(key); }
+  }
+  o.rowVersion = (o.rowVersion || 1) + 1;
+  if (p.affectsPricing) reprice(S, o);
+}
 function odSave() {
   const box = $("#f-od"), o = S.orders.find((x) => x.id === Number(box.dataset.id)), role = me().role;
   const form = { id: String(o.id), rowVersion: box.dataset.rv };
@@ -1272,23 +1289,81 @@ function odSave() {
   const nc = p.set.customerCode ?? o.customer, nb = p.set.billCode ?? o.bill;
   if (nc !== o.customer && o.debt !== "Chưa thanh toán") return toast("Đơn đã lên bảng kê — không đổi được khách hàng. Hủy bảng kê trước nếu cần.", "bad");
   if ((nc !== o.customer || nb !== o.bill) && S.orders.some((x) => x !== o && x.customer === nc && x.bill === nb)) return toast(`Trùng order_key ${nc}|${nb} — mã vận đơn đã tồn tại với khách hàng này.`, "bad");
-  const prevStatus = o.status;
-  for (const [f, v] of Object.entries(p.set)) o[OD_MAP[f]] = v ?? "";
-  if ("assignedRouteCode" in p.set && !p.set.assignedRouteCode) o.assigned = o.route;
-  if ("shippedAt" in p.set) o.shippedAt = p.set.shippedAt;
-  if ("exportedAt" in p.set) o.exportedAt = p.set.exportedAt;
-  o.exportedAt = ED.exportedAtOnStatus(prevStatus, o.status, o.exportedAt || null, new Date().toISOString());
-  if (p.packages) o.packages = p.packages.map((k) => ({ l: k.lengthCm, w: k.widthCm, h: k.heightCm, kg: k.actualWeight }));
-  for (const [f, key, col] of [["sellAmount", "sell_amount", "sell"], ["costAmount", "cost_amount", "cost"]]) {
-    if (p[f] === undefined) continue;
-    if (p[f] === null) o.overrides = o.overrides.filter((x) => x !== key);
-    else { o[col] = p[f]; if (!o.overrides.includes(key)) o.overrides.push(key); }
-  }
-  o.rowVersion = (o.rowVersion || 1) + 1;
   const before = { sell: o.sell, billed: o.billed };
-  if (p.affectsPricing) reprice(S, o);
+  applyOrderPlan(o, p);
+
   save(); closeDialog(); render();
   toast(`Đã lưu vận đơn ${o.bill}${p.affectsPricing && !o.locked ? `; tính phí ${kg(before.billed)} → ${kg(o.billed)} kg${can("orders.viewMoney") ? `, giá bán ${money(before.sell)} → ${money(o.sell)}` : ""}` : ""}${o.warn ? " — ⚠ " + o.warn : ""}.`, o.warn ? "warn" : "ok");
+}
+
+// ---- Sửa hàng loạt bằng Excel — logic thật lib/orders/excel-edit.ts; áp từng đơn bằng applyOrderPlan (như Sửa 1 vận đơn)
+const toEditable = (o) => ({ id: o.id, rowVersion: o.rowVersion || 1, customerCode: o.customer, billCode: o.bill, priceLocked: !!o.locked, debtStatus: o.debt,
+  values: Object.fromEntries(XE.EXCEL_EDIT_COLUMNS.map((c) => [c.field, o[OD_MAP[c.field]] || null])) });
+const xeScope = () => S.orders.filter((o) => inScope(o.customer));
+function xePlan(grid) {
+  const byBill = new Map();
+  for (const o of xeScope()) { const k = o.bill.trim().toUpperCase(); byBill.set(k, [...(byBill.get(k) || []), o]); }
+  return XE.planExcelEdit(grid, { role: me().role, canEditLocked: can("orders.editLocked"), routeCodes: new Set(S.routes.map((r) => r.code.trim().toUpperCase())),
+    find: (c, b) => (byBill.get(b) || []).filter((o) => !c || o.customer === c).map(toEditable) });
+}
+function xeOpen() {
+  ui.xe = { grid: null, name: "", preview: null, msg: null };
+  const f = ui.orders, filtered = visibleOrders().filter((o) => !f.status || o.status === f.status).length;
+  openDialog("Sửa hàng loạt bằng Excel", `<div class="grid gap-4" id="xe-box">
+    <section class="grid gap-2"><p class="text-sm font-medium">1. Tải file mẫu (điền sẵn giá trị hiện tại)</p>
+      <div class="flex flex-wrap gap-2"><button class="btn o sm" data-a="xe-tpl" data-v="selected" ${f.sel.size ? "" : "disabled"}>⬇ Đơn đã chọn (${f.sel.size})</button><button class="btn o sm" data-a="xe-tpl" data-v="filter">⬇ Theo bộ lọc (${Math.min(filtered, XE.MAX_EDIT_ROWS).toLocaleString("vi-VN")})</button><button class="btn g sm" data-a="xe-tpl" data-v="empty">File trống</button></div>
+      <p class="text-xs muted">Ô <b>trống = giữ nguyên</b>; nhập <b>-</b> để xóa trống một trường. Có thể xóa bớt cột không cần sửa. Đơn chưa khóa giá đổi tuyến / điểm đến / ngày gửi sẽ tự tính lại giá.</p></section>
+    <section class="grid gap-2"><p class="text-sm font-medium">2. Tải file đã sửa lên để xem trước</p><input class="inp" type="file" accept=".xlsx" data-c="xe-file" style="padding-top:6px;width:340px"></section>
+    <div id="xe-out"></div></div>`, true);
+}
+function xeRender() {
+  const x = ui.xe, box = $("#xe-out"); if (!box) return;
+  const p = x.preview, msg = x.msg ? `<div class="card p-3 text-sm" style="border-color:${x.msg[0] === "bad" ? "#dc2626;color:#b91c1c" : x.msg[0] === "ok" ? "#059669;color:#047857" : "var(--line)"}">${esc(x.msg[1])}</div>` : "";
+  if (!p) return void (box.innerHTML = msg);
+  box.innerHTML = `${msg}<div class="mb-2 flex flex-wrap items-center gap-2 text-sm">${badge(`${p.changed} đơn sẽ cập nhật`, "ok")}${p.errors ? badge(`${p.errors} dòng lỗi (bỏ qua)`, "bad") : ""}${badge(`${p.unchanged} dòng không đổi`, "muted")}<span class="text-xs muted">Cột nhận diện: ${esc(p.columns.join(", "))}</span></div>
+    ${p.ignoredColumns.length ? `<p class="mb-2 text-xs" style="color:#b45309">Bỏ qua cột: ${esc(p.ignoredColumns.join(", "))}</p>` : ""}
+    ${p.rows.length ? `<div class="card scroll" style="max-height:45vh"><table class="t"><thead><tr><th>Dòng</th><th>Mã KH</th><th>Mã vận đơn</th><th>Thay đổi (cũ → mới)</th></tr></thead><tbody>${p.rows.map((r) => `<tr style="${r.error ? "background:#fef2f2" : ""}"><td class="num muted">${r.row}</td><td>${esc(r.customerCode)}</td><td><b>${esc(r.billCode)}</b></td><td class="text-xs">${r.changes.map((c) => `<div><b>${esc(c.label)}:</b> <s class="muted">${esc(c.from || "(trống)")}</s> → <span style="color:#047857">${esc(c.to || "(trống)")}</span></div>`).join("")}${r.error ? `<div style="color:#dc2626;font-weight:600">${esc(r.error)}</div>` : ""}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    <div class="mt-3 flex justify-end gap-2"><button class="btn o" data-a="close">Đóng</button><button class="btn" data-a="xe-apply" ${p.changed ? "" : "disabled"}>Áp dụng ${p.changed} đơn</button></div>`;
+}
+async function xeTemplate(scope) {
+  if (!window.ExcelJS) return toast("Chưa tải được thư viện Excel — kiểm tra kết nối mạng rồi thử lại.", "bad");
+  const f = ui.orders;
+  const list = scope === "empty" ? [] : scope === "selected" ? xeScope().filter((o) => f.sel.has(o.id)) : visibleOrders().filter((o) => !f.status || o.status === f.status).slice(0, XE.MAX_EDIT_ROWS);
+  const wb = new ExcelJS.Workbook();
+  XE.fillExcelEditWorkbook(wb, XE.excelEditTemplateRows(list.map(toEditable), me().role));
+  const name = `Sua-van-don-${today()}.xlsx`;
+  if (await saveBlob(new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name)) {
+    ui.xe.msg = ["info", `Đã tải ${name}${scope === "empty" ? "" : ` — ${list.length.toLocaleString("vi-VN")} đơn`}. Sửa xong thì tải file lên ở bước 2.`]; xeRender();
+  }
+}
+function xeRead(file) {
+  if (!file) return;
+  const r = new FileReader();
+  r.onload = () => {
+    try {
+      const wb = XLSX.read(r.result, { type: "array" });
+      const name = wb.SheetNames.find((n) => !/hướng dẫn|huong dan|guide/i.test(n)) || wb.SheetNames[0];
+      ui.xe.grid = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null });
+      ui.xe.name = file.name;
+      const p = xePlan(ui.xe.grid);
+      Object.assign(ui.xe, p.error ? { preview: null, msg: ["bad", p.error] } : { preview: p, msg: null });
+    } catch { Object.assign(ui.xe, { preview: null, msg: ["bad", "Không đọc được file — hãy lưu dưới định dạng .xlsx."] }); }
+    xeRender();
+  };
+  r.readAsArrayBuffer(file);
+}
+function xeApply() {
+  const p = xePlan(ui.xe.grid); // kiểm tra lại với dữ liệu hiện tại
+  if (p.error) return toast(p.error, "bad");
+  let n = 0, rp = 0; const skipped = [];
+  for (const r of p.rows) {
+    if (!r.plan) continue;
+    const o = S.orders.find((x) => x.id === r.plan.id);
+    if (!o || (o.rowVersion || 1) !== r.plan.rowVersion) { skipped.push(`Dòng ${r.row} (${r.billCode}): đơn vừa được cập nhật ở nơi khác`); continue; }
+    applyOrderPlan(o, r.plan); n++; if (r.plan.affectsPricing && !o.locked) rp++;
+  }
+  save(); closeDialog(); render();
+  toast(`Đã cập nhật ${n} vận đơn từ Excel${rp ? `; tính lại giá ${rp} đơn` : ""}${p.errors ? `; bỏ qua ${p.errors} dòng lỗi` : ""}${skipped.length ? `; không áp được ${skipped.length} dòng` : ""}.`, p.errors || skipped.length ? "warn" : "ok");
 }
 
 function createDialog() {
@@ -2310,6 +2385,9 @@ const A = {
     toast(`Đã đưa ${a.valid.length} đơn vào Đơn hàng dự báo, chặn ${a.dupDb.length + a.res.duplicatesInFile.length} đơn trùng, bỏ qua ${a.errors.length} dòng lỗi.`);
   },
   "exp-open": () => expOpen(),
+  "xe-open": () => xeOpen(),
+  "xe-tpl": (el) => xeTemplate(el.dataset.v),
+  "xe-apply": () => xeApply(),
   "exp-mark": (el) => {
     const e = ui.exp, k = el.dataset.k, side = el.dataset.side, m = side === "L" ? "markL" : "markR", id = `${side}:${k}`, now = Date.now();
     // Bấm đúp (2 lần bấm liên tiếp cùng 1 cột) → chuyển sang danh sách bên kia. Tự nhận diện vì mỗi lần bấm danh sách được vẽ lại.
@@ -2657,6 +2735,7 @@ document.addEventListener("change", (e) => {
   else if (c === "exp-preset") { const e = ui.exp, p = e.presets.find((x) => x.name === el.value); e.preset = el.value; if (p) { e.chosen = OX.resolveColumns(p.keys, can("orders.viewMoney")).map((x) => x.key); e.markR = []; } expRender(); }
   else if (c === "exp-scope") { ui.exp.scope = el.value; }
   else if (c === "imp-file") readImportFile(el.files[0]);
+  else if (c === "xe-file") { xeRead(el.files[0]); el.value = ""; }
   else if (c === "tpl-cust") templateDialog(el.value);
   else if (c === "pi-file") readPriceFile(el.files[0]);
   else if (c === "pi-kind") { $("#pi-scope-box").style.display = el.value === "SELL" ? "" : "none"; $("#pi-commit").disabled = true; }

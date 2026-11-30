@@ -295,3 +295,53 @@ export async function listOrdersForExport(f: Omit<OrderFilter, "page" | "pageSiz
     .orderBy(...orderBy(f))
     .limit(limit);
 }
+
+/**
+ * Đơn để sửa bằng Excel (giá trị hiện tại của các cột sửa được).
+ * billCodes: tra theo mã trong file · ids / filter: tạo file mẫu từ đơn đã chọn / đang lọc.
+ */
+export async function listEditableOrders(
+  f: Omit<OrderFilter, "page" | "pageSize"> & { billCodes?: string[]; ids?: number[] | null },
+  limit = 20_000,
+): Promise<import("./excel-edit").EditableOrder[]> {
+  if (f.billCodes && f.billCodes.length === 0) return [];
+  const { where } = whereOf({ ...f, page: 1, pageSize: limit });
+  const iso = (c: AnyColumn) => sql<string | null>`to_char(${c} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
+  const scope = f.billCodes
+    ? and(f.saleUserId ? eq(customers.saleUserId, f.saleUserId) : undefined, inArray(sql`upper(btrim(${orders.billCode}))`, f.billCodes))
+    : and(where, f.ids ? inArray(orders.id, f.ids) : undefined);
+  const rows = await db
+    .select({
+      id: orders.id,
+      rowVersion: orders.rowVersion,
+      customerCode: orders.customerCode,
+      billCode: orders.billCode,
+      priceLocked: orders.priceLocked,
+      debtStatus: orders.debtStatus,
+      trackingNumber: orders.trackingNumber,
+      routeCode: orders.routeCode,
+      assignedRouteCode: orders.assignedRouteCode,
+      destinationIso2: orders.destinationIso2,
+      shippedAt: iso(orders.shippedAt),
+      status: orders.status,
+      exportedAt: iso(orders.exportedAt),
+      receiverName: orders.receiverName,
+      receiverPhone: orders.receiverPhone,
+      receiverEmail: orders.receiverEmail,
+      receiverAddress: orders.receiverAddress,
+      receiverCity: orders.receiverCity,
+      receiverState: orders.receiverState,
+      receiverPostalCode: orders.receiverPostalCode,
+      hsCode: orders.hsCode,
+      goodsDescription: orders.goodsDescription,
+      goodsNameEn: orders.goodsNameEn,
+      declaredValueUsd: sql<string | null>`${orders.declaredValueUsd}::text`,
+      note: orders.note,
+    })
+    .from(orders)
+    .innerJoin(customers, eq(customers.customerCode, orders.customerCode))
+    .where(scope)
+    .orderBy(...(f.billCodes ? [asc(orders.id)] : orderBy(f)))
+    .limit(limit);
+  return rows.map(({ id, rowVersion, customerCode, billCode, priceLocked, debtStatus, ...values }) => ({ id, rowVersion, customerCode, billCode, priceLocked, debtStatus, values }));
+}

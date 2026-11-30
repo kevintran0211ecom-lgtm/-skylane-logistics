@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
-import { Boxes, ChevronDown, Copy, Download, Inbox, Lock, PencilLine, Search, X } from "lucide-react";
+import { Boxes, ChevronDown, Copy, Download, FileSpreadsheet, Inbox, Lock, PencilLine, Search, X } from "lucide-react";
 import { DataTable, type ColumnMeta } from "@/components/data-table";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -21,6 +21,7 @@ import { formatKg } from "@/lib/labels";
 import { cn, formatMoney } from "@/lib/utils";
 import { BulkEditForm } from "./bulk-edit-form";
 import { ExportDialog } from "./export-dialog";
+import { ExcelEditDialog } from "./excel-edit-dialog";
 import { PackagesForm } from "./packages-form";
 import { OrderDetailForm } from "./order-detail-form";
 import type { BulkField } from "@/lib/orders/schemas";
@@ -69,7 +70,7 @@ export function OrdersView(props: {
   const [selected, setSelected] = useState<RowSelectionState>({});
   // Lưu dữ liệu các dòng đã chọn (kể cả ở trang khác) để tính tổng & sao chép
   const [picked, setPicked] = useState<Record<string, OrderRow>>({});
-  const [dialog, setDialog] = useState<"bulk" | "export" | null>(null);
+  const [dialog, setDialog] = useState<"bulk" | "export" | "excel" | null>(null);
   const [packagesOf, setPackagesOf] = useState<OrderRow | null>(null);
   const [detailOf, setDetailOf] = useState<OrderRow | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -349,6 +350,11 @@ export function OrdersView(props: {
               <PencilLine /> Sửa đổi hàng loạt
             </Button>
           )}
+          {perms.editFields.length > 0 && (
+            <Button variant="outline" onClick={() => setDialog("excel")} title="Tải file mẫu, sửa / bổ sung thông tin nhiều đơn rồi tải lên">
+              <FileSpreadsheet /> Sửa bằng Excel
+            </Button>
+          )}
           {perms.drafts && (
             <Link href="/don-du-bao" className={buttonVariants({ variant: "outline" })}>
               <Inbox /> Nhận đơn mới
@@ -366,6 +372,8 @@ export function OrdersView(props: {
         selectedIds={selectedIds}
         showMoney={perms.showMoney}
       />
+
+      <ExcelEditDialog open={dialog === "excel"} onOpenChange={(v) => setDialog(v ? "excel" : null)} filter={filter} total={props.total} selectedIds={selectedIds} />
 
       <DataTable
         columns={columns}
