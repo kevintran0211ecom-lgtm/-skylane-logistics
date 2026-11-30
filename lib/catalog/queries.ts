@@ -27,6 +27,8 @@ export async function listCustomers({ q, page, pageSize, saleUserId }: { q?: str
         syncEnabled: customers.syncEnabled,
         syncConfig: customers.syncConfig,
         isActive: customers.isActive,
+        inactiveReason: customers.inactiveReason,
+        inactiveAt: customers.inactiveAt,
         note: customers.note,
         accountId: customerAccounts.id,
         accountEmail: customerAccounts.email,
@@ -58,6 +60,8 @@ export async function listRoutes() {
       weightCalcMode: routes.weightCalcMode,
       dimDivisor: routes.dimDivisor,
       isActive: routes.isActive,
+      inactiveReason: routes.inactiveReason,
+      inactiveAt: routes.inactiveAt,
       note: routes.note,
     })
     .from(routes)
@@ -84,6 +88,8 @@ export const listPriceGroupsDetail = () =>
       name: priceGroups.name,
       adjustPct: priceGroups.adjustPct,
       isActive: priceGroups.isActive,
+      inactiveReason: priceGroups.inactiveReason,
+      inactiveAt: priceGroups.inactiveAt,
       note: priceGroups.note,
       customerCount: sql<number>`(select count(*)::int from customers c where c.price_group_code = "price_groups"."code")`,
       ownRoutes: sql<string[]>`coalesce((select array_agg(distinct v.route_code order by v.route_code) from pricing_versions v

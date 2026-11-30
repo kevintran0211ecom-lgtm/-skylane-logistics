@@ -9,7 +9,7 @@ describe("Form Khách hàng", () => {
     const r = customerSchema.safeParse({ ...baseCustomer, priceAdjustPct: "-5", priceGroupCode: " vip ", phone: "  " });
     expect(r.success).toBe(true);
     if (!r.success) return;
-    expect(r.data).toMatchObject({ customerCode: "SKL116", priceGroupCode: "VIP", priceAdjustPct: "-5", phone: null, isActive: true, syncEnabled: false });
+    expect(r.data).toMatchObject({ customerCode: "SKL116", priceGroupCode: "VIP", priceAdjustPct: "-5", phone: null, syncEnabled: false });
   });
 
   it("báo lỗi tiếng Việt theo từng trường", () => {
@@ -30,7 +30,7 @@ describe("Form Tuyến", () => {
   it("DIM nhập kiểu VN '5.500' → 5500; ACTUAL_ONLY hợp lệ; mã tuyến viết hoa", () => {
     const r = routeSchema.safeParse(baseRoute);
     expect(r.success).toBe(true);
-    if (r.success) expect(r.data).toMatchObject({ routeCode: "UPS HAN S5500", dimDivisor: "5500", weightCalcMode: "ACTUAL_ONLY", isActive: false });
+    if (r.success) expect(r.data).toMatchObject({ routeCode: "UPS HAN S5500", dimDivisor: "5500", weightCalcMode: "ACTUAL_ONLY" });
   });
 
   it("DIM âm/0/chữ và chế độ tính cân sai bị từ chối", () => {
@@ -45,7 +45,7 @@ describe("Nhóm giá", () => {
   it("chuẩn hóa mã, nhận % âm/dương, chặn % ≤ -100", () => {
     const ok = priceGroupSchema.safeParse({ mode: "create", code: " ca nhan ", name: "Cá nhân", adjustPct: "12,5", isActive: "on" });
     expect(ok.success).toBe(true);
-    if (ok.success) expect(ok.data).toMatchObject({ code: "CA NHAN", adjustPct: "12.5", isActive: true, note: null });
+    if (ok.success) expect(ok.data).toMatchObject({ code: "CA NHAN", adjustPct: "12.5", note: null });
     const bad = priceGroupSchema.safeParse({ mode: "create", code: "X", name: "X", adjustPct: "-100" });
     expect(bad.success).toBe(false);
   });

@@ -19,6 +19,8 @@ export interface VersionFilter {
 }
 
 const versionColumns = {
+  inactiveAt: pricingVersions.inactiveAt,
+  inactiveReason: pricingVersions.inactiveReason,
   id: pricingVersions.id,
   routeCode: pricingVersions.routeCode,
   serviceType: routes.serviceType,

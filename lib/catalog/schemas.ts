@@ -57,7 +57,6 @@ export const customerSchema = z.object({
   syncEnabled: checkbox,
   syncUrl: optional,
   syncSheet: optional,
-  isActive: checkbox,
   note: optional,
 });
 
@@ -69,7 +68,6 @@ export const priceGroupSchema = z.object({
     (v) => Number(v) > -100 && Number(v) <= 1000,
     "% phải trong khoảng (-100, 1000]",
   ),
-  isActive: checkbox,
   note: optional,
 });
 
@@ -81,6 +79,5 @@ export const routeSchema = z.object({
   serviceType: z.enum(["EPK", "CPN", "CT"], { error: "Chọn loại hình dịch vụ" }),
   weightCalcMode: z.enum(["ACTUAL_ONLY", "MAX_ACTUAL_VOL"], { error: "Chọn cách tính cân" }),
   dimDivisor: decimal("Hệ số DIM").refine((v) => Number(v) > 0, "Hệ số DIM phải lớn hơn 0"),
-  isActive: checkbox,
   note: optional,
 });

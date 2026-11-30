@@ -55,6 +55,9 @@ export const priceGroups = pgTable("price_groups", {
   isActive: boolean("is_active").notNull().default(true),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
+  inactiveAt: ts("inactive_at"),
+  inactiveBy: uuid("inactive_by").references(() => appUsers.id, { onDelete: "set null" }),
+  inactiveReason: text("inactive_reason"),
 });
 
 export const customers = pgTable("customers", {
@@ -75,6 +78,9 @@ export const customers = pgTable("customers", {
   note: text("note"),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
+  inactiveAt: ts("inactive_at"),
+  inactiveBy: uuid("inactive_by").references(() => appUsers.id, { onDelete: "set null" }),
+  inactiveReason: text("inactive_reason"),
 });
 
 // --- Cổng khách hàng: tài khoản đăng nhập của khách (id = auth.users.id) -------
@@ -112,6 +118,9 @@ export const routes = pgTable("routes", {
   note: text("note"),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
+  inactiveAt: ts("inactive_at"),
+  inactiveBy: uuid("inactive_by").references(() => appUsers.id, { onDelete: "set null" }),
+  inactiveReason: text("inactive_reason"),
 });
 
 // --- Kho bảng giá ------------------------------------------------------------
@@ -131,6 +140,9 @@ export const pricingVersions = pgTable("pricing_versions", {
   createdBy: uuid("created_by").references(() => appUsers.id, { onDelete: "set null" }),
   createdAt: ts("created_at").notNull().defaultNow(),
   updatedAt: ts("updated_at").notNull().defaultNow(),
+  inactiveAt: ts("inactive_at"),
+  inactiveBy: uuid("inactive_by").references(() => appUsers.id, { onDelete: "set null" }),
+  inactiveReason: text("inactive_reason"),
 });
 
 export const pricingZones = pgTable("pricing_zones", {

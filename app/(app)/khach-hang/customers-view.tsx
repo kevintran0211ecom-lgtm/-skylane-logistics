@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { CancelButton } from "@/components/cancel-button";
+import { ActiveBadge } from "@/components/active-badge";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Eye, Pencil, Plus, UserRound } from "lucide-react";
 import { DataTable } from "@/components/data-table";
@@ -83,7 +85,7 @@ export function CustomersView(props: {
             <span className="text-muted-foreground">Chưa có</span>
           ),
       },
-      { header: "Trạng thái", cell: ({ row }) => (row.original.isActive ? <Badge tone="success">Hoạt động</Badge> : <Badge tone="muted">Ngừng</Badge>) },
+      { header: "Trạng thái", cell: ({ row }) => <ActiveBadge active={row.original.isActive} reason={row.original.inactiveReason} at={row.original.inactiveAt} /> },
       {
         id: "actions",
         header: "",
@@ -97,11 +99,12 @@ export function CustomersView(props: {
             <Button variant="ghost" size="sm" disabled={viewing || !r.isActive} onClick={() => startView(() => startViewAs(r.customerCode))} title="Mở cổng khách hàng đúng như khách thấy (chỉ xem)">
               <Eye /> Xem như khách
             </Button>
-            {props.canManage && (
+            {props.canManage && r.isActive && (
               <Button variant="ghost" size="icon" onClick={() => setEditing(r)} aria-label={`Sửa ${r.customerCode}`}>
                 <Pencil />
               </Button>
             )}
+            {props.canManage && <CancelButton kind="customer" id={r.customerCode} active={r.isActive} />}
           </div>
         ),
       },
@@ -244,10 +247,7 @@ function CustomerForm({ row, groups, users, onDone }: { row: CustomerRow | null;
       <Field label="Ghi chú" htmlFor="note">
         <Textarea id="note" name="note" defaultValue={row?.note ?? ""} />
       </Field>
-      <div className="flex items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox name="isActive" defaultChecked={row?.isActive ?? true} /> Đang hoạt động
-        </label>
+      <div className="flex items-center justify-end gap-3">
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={() => onDone()}>
             Hủy

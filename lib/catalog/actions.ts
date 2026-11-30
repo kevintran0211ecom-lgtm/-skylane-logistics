@@ -41,7 +41,6 @@ export async function saveCustomer(_prev: ActionState, formData: FormData): Prom
     syncSourceType: d.syncSourceType,
     syncEnabled: d.syncEnabled,
     syncConfig: d.syncSourceType === "NONE" ? {} : { url: d.syncUrl ?? undefined, sheet: d.syncSheet ?? undefined },
-    isActive: d.isActive,
     note: d.note,
   };
   let extra = "";
@@ -93,7 +92,7 @@ export async function savePriceGroup(_prev: ActionState, formData: FormData): Pr
     return { ok: false, error: "Vui lòng kiểm tra lại thông tin.", fieldErrors: zodFieldErrors(parsed.error.issues) };
   }
   const d = parsed.data;
-  const values = { name: d.name, adjustPct: d.adjustPct, isActive: d.isActive, note: d.note };
+  const values = { name: d.name, adjustPct: d.adjustPct, note: d.note };
   let extra = "";
   try {
     await db.transaction(async (tx) => {
@@ -135,7 +134,6 @@ export async function saveRoute(_prev: ActionState, formData: FormData): Promise
     serviceType: d.serviceType,
     weightCalcMode: d.weightCalcMode,
     dimDivisor: d.dimDivisor,
-    isActive: d.isActive,
     note: d.note,
   };
   try {

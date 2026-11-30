@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useState } from "react";
+import { CancelButton } from "@/components/cancel-button";
+import { ActiveBadge } from "@/components/active-badge";
 import type { ColumnDef } from "@tanstack/react-table";
 import { Pencil, Plus } from "lucide-react";
 import { DataTable } from "@/components/data-table";
@@ -45,17 +47,22 @@ export function RoutesView({ rows, suppliers, canManage }: { rows: RouteRow[]; s
             Number(row.original.dimDivisor).toLocaleString("vi-VN")
           ),
       },
-      { header: "Trạng thái", cell: ({ row }) => (row.original.isActive ? <Badge tone="success">Hoạt động</Badge> : <Badge tone="muted">Ngừng</Badge>) },
+      { header: "Trạng thái", cell: ({ row }) => <ActiveBadge active={row.original.isActive} reason={row.original.inactiveReason} at={row.original.inactiveAt} /> },
       ...(canManage
         ? [
             {
               id: "actions",
               header: "",
-              meta: { width: 48 },
+              meta: { width: 120 },
               cell: ({ row }: { row: { original: RouteRow } }) => (
-                <Button variant="ghost" size="icon" onClick={() => setEditing(row.original)} aria-label={`Sửa ${row.original.routeCode}`}>
-                  <Pencil />
-                </Button>
+                <div className="flex justify-end gap-1 whitespace-nowrap">
+                  {row.original.isActive && (
+                    <Button variant="ghost" size="icon" onClick={() => setEditing(row.original)} aria-label={`Sửa ${row.original.routeCode}`}>
+                      <Pencil />
+                    </Button>
+                  )}
+                  <CancelButton kind="route" id={row.original.routeCode} active={row.original.isActive} />
+                </div>
               ),
             } satisfies ColumnDef<RouteRow, unknown>,
           ]
@@ -175,10 +182,7 @@ function RouteForm({ row, suppliers, onDone }: { row: RouteRow | null; suppliers
       <Field label="Ghi chú" htmlFor="note">
         <Textarea id="note" name="note" defaultValue={row?.note ?? ""} />
       </Field>
-      <div className="flex items-center justify-between gap-3">
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox name="isActive" defaultChecked={row?.isActive ?? true} /> Đang hoạt động
-        </label>
+      <div className="flex items-center justify-end gap-3">
         <div className="flex gap-2">
           <Button type="button" variant="outline" onClick={onDone}>
             Hủy

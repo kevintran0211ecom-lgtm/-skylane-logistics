@@ -765,3 +765,9 @@ SELECT DISTINCT btrim(received_account) FROM receipts WHERE btrim(received_accou
 ON CONFLICT DO NOTHING;
 
 ALTER TABLE receive_accounts ENABLE ROW LEVEL SECURITY;
+
+-- 013: Hủy / Khôi phục danh mục (xem sql/migrations/013_cancel_restore.sql)
+ALTER TABLE customers        ADD COLUMN IF NOT EXISTS inactive_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS inactive_by UUID REFERENCES app_users(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS inactive_reason TEXT;
+ALTER TABLE routes           ADD COLUMN IF NOT EXISTS inactive_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS inactive_by UUID REFERENCES app_users(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS inactive_reason TEXT;
+ALTER TABLE price_groups     ADD COLUMN IF NOT EXISTS inactive_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS inactive_by UUID REFERENCES app_users(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS inactive_reason TEXT;
+ALTER TABLE pricing_versions ADD COLUMN IF NOT EXISTS inactive_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS inactive_by UUID REFERENCES app_users(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS inactive_reason TEXT;

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { Badge, Card, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui/misc";
+import { Alert, Badge, Card, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui/misc";
 import { getVersionDetail } from "@/lib/pricing/queries";
 import { viDate } from "@/lib/pricing/versioning";
 import { formatMoney } from "@/lib/utils";
@@ -10,6 +10,7 @@ import { formatKg, PRICE_KIND_LABEL, PRICING_MODE_LABEL, PRICING_STATUS, scopeLa
 import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { VersionActions } from "./version-actions";
+import { CancelButton } from "@/components/cancel-button";
 
 export default async function VersionDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePage("pricing.view");
@@ -34,7 +35,18 @@ export default async function VersionDetailPage({ params }: { params: Promise<{ 
       <Link href="/bang-gia" className={buttonVariants({ variant: "link", className: "mb-2 h-auto px-0" })}>
         <ArrowLeft /> Kho bảng giá
       </Link>
-      <PageHeader title={`#${v.id} · ${v.routeCode}`} description={v.name} actions={can(user.role, "pricing.manage") ? <VersionActions id={v.id} status={v.status} /> : undefined} />
+      <PageHeader title={`#${v.id} · ${v.routeCode}`} description={v.name} actions={
+          can(user.role, "pricing.manage") ? (
+            v.status === "DRAFT" ? <VersionActions id={v.id} status={v.status} /> : <CancelButton kind="version" id={String(v.id)} active={v.status === "ACTIVE"} size="default" />
+          ) : undefined
+        }
+      />
+      {v.status === "ARCHIVED" && (v.inactiveAt || v.inactiveReason) && (
+        <Alert tone="warning" className="mb-4">
+          Bảng giá đã hủy{v.inactiveAt ? ` lúc ${new Date(v.inactiveAt).toLocaleString("vi-VN", { timeZone: "Asia/Saigon" })}` : ""}
+          {v.inactiveReason ? ` — lý do: ${v.inactiveReason}` : ""}. Bấm Khôi phục để dùng lại (nếu không trùng hiệu lực).
+        </Alert>
+      )}
 
       <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_320px]">
         <Card className="grid grid-cols-2 gap-x-6 gap-y-3 p-4 text-sm sm:grid-cols-4">

@@ -122,6 +122,10 @@ export const FIELD_LABEL: Record<string, string> = {
   full_name: "Họ tên",
   role: "Vai trò",
   must_change_password: "Bắt đổi mật khẩu",
+  // hủy / khôi phục danh mục (013)
+  inactive_at: "Thời điểm hủy",
+  inactive_by: "Người hủy",
+  inactive_reason: "Lý do hủy",
 };
 export const fieldLabel = (f: string) => FIELD_LABEL[f] ?? f;
 

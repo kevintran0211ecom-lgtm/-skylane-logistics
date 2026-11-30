@@ -55,11 +55,7 @@ export async function setVersionStatus(
   const g = await guard("pricing.manage");
   if (!g.ok) return g;
   try {
-    const res = await db
-      .update(pricingVersions)
-      .set({ status })
-      .where(eq(pricingVersions.id, id))
-      .returning({ id: pricingVersions.id });
+    const res = await db.transaction((tx) => tx.update(pricingVersions).set({ status }).where(eq(pricingVersions.id, id)).returning({ id: pricingVersions.id }));
     if (res.length === 0) return { ok: false, error: "Không tìm thấy phiên bản." };
   } catch (e) {
     return { ok: false, error: dbErrorMessage(e) };

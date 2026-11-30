@@ -1,6 +1,8 @@
 "use client";
 
 import { useActionState, useEffect, useMemo, useState } from "react";
+import { CancelButton } from "@/components/cancel-button";
+import { ActiveBadge } from "@/components/active-badge";
 import type { ColumnDef } from "@tanstack/react-table";
 import Link from "next/link";
 import { ExternalLink, Pencil, Plus, UserMinus } from "lucide-react";
@@ -50,17 +52,22 @@ export function PriceGroupsView({ rows, canManage, canPricing }: { rows: PriceGr
           ),
       },
       { header: "Số khách", cell: ({ row }) => <span className="tabular-nums">{row.original.customerCount}</span> },
-      { header: "Trạng thái", cell: ({ row }) => (row.original.isActive ? <Badge tone="success">Hoạt động</Badge> : <Badge tone="muted">Ngừng</Badge>) },
+      { header: "Trạng thái", cell: ({ row }) => <ActiveBadge active={row.original.isActive} reason={row.original.inactiveReason} at={row.original.inactiveAt} /> },
       ...(canManage
         ? [
             {
               id: "actions",
               header: "",
-              meta: { width: 48 },
+              meta: { width: 120 },
               cell: ({ row }: { row: { original: PriceGroupRow } }) => (
-                <Button variant="ghost" size="icon" onClick={() => setEditing(row.original)} aria-label={`Sửa ${row.original.code}`}>
-                  <Pencil />
-                </Button>
+                <div className="flex justify-end gap-1 whitespace-nowrap">
+                  {row.original.isActive && (
+                    <Button variant="ghost" size="icon" onClick={() => setEditing(row.original)} aria-label={`Sửa ${row.original.code}`}>
+                      <Pencil />
+                    </Button>
+                  )}
+                  <CancelButton kind="group" id={row.original.code} active={row.original.isActive} />
+                </div>
               ),
             } satisfies ColumnDef<PriceGroupRow, unknown>,
           ]
@@ -132,11 +139,6 @@ function GroupForm({ row, onDone }: { row: PriceGroupRow | null; onDone: (messag
         <Field label="% so với giá chung" htmlFor="adjustPct" error={err.adjustPct} hint="VD: 10 = cao hơn giá chung 10%; -5 = thấp hơn 5%">
           <Input id="adjustPct" name="adjustPct" inputMode="decimal" defaultValue={row ? Number(row.adjustPct).toString() : "0"} />
         </Field>
-        <div className="flex items-end pb-2">
-          <label className="flex items-center gap-2 text-sm">
-            <Checkbox name="isActive" defaultChecked={row?.isActive ?? true} /> Đang hoạt động
-          </label>
-        </div>
         <Field label="Ghi chú" htmlFor="note" className="sm:col-span-2">
           <Textarea id="note" name="note" rows={2} defaultValue={row?.note ?? ""} />
         </Field>
