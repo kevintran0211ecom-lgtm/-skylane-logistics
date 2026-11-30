@@ -411,22 +411,24 @@ function vPDebt() {
 }
 
 // ---- Nội bộ: trang Cổng khách hàng (tài khoản + Xem như khách) ----
-function vPortalAdmin() {
-  const manage = can("portal.accounts"), list = scopedCustomers();
-  return head("Cổng khách hàng", "Cấp tài khoản cho khách đăng nhập cổng (tên đăng nhập = email khách, mật khẩu mặc định 123456 — khách phải đổi ở lần đăng nhập đầu). “Xem như khách” mở cổng đúng như khách thấy (chỉ xem).") + `
-  <p class="mb-3 text-sm muted">Link đăng nhập cho khách: <b style="color:var(--ink)">https://oms.skylane.vn/portal/dang-nhap</b> (tên miền xử lý sau)</p>
-  <div class="card scroll"><table class="t"><thead><tr><th>Mã KH</th><th>Tên khách hàng</th><th class="num">Tài khoản</th><th>Đăng nhập gần nhất</th><th></th></tr></thead><tbody>
-  ${list.map((c) => { const a = accs().filter((x) => x.customer === c.code), last = a.map((x) => x.lastLogin).filter(Boolean).sort().pop(); return `<tr><td><b>${c.code}</b></td><td>${esc(c.name)}</td><td class="num">${a.length ? `${a.filter((x) => x.active).length}/${a.length}` : '<span class="muted">Chưa có</span>'}</td><td class="text-sm muted">${a.length ? (last ? dtVi(last) : "Chưa đăng nhập") : "–"}</td><td><span class="flex justify-end gap-1">${manage ? `<button class="btn o sm" data-a="pa-acc" data-id="${c.code}">Tài khoản</button>` : ""}<button class="btn g sm" data-a="pa-view" data-id="${c.code}">👁 Xem như khách</button></span></td></tr>`; }).join("")}
-  </tbody></table></div>`;
+// ---- Tài khoản cổng khách (gộp vào mục Khách hàng): mỗi khách tối đa 1 tài khoản = 1 email ----
+const accOf = (code) => accs().find((a) => a.customer === code) || null;
+const accBadge = (a) => (!a ? "" : !a.active ? badge("Đã khóa") : a.mustChange ? badge("Chờ đổi MK", "warn") : badge("Hoạt động", "ok"));
+/** Ô "Tài khoản cổng" trong bảng Khách hàng */
+const accCell = (code) => { const a = accOf(code); return a ? `<span class="flex items-center gap-1.5 whitespace-nowrap"><span class="truncate" style="max-width:190px" title="${esc(a.email)}">${esc(a.email)}</span>${accBadge(a)}</span>` : '<span class="muted">Chưa có</span>'; };
+function paDialog(code, msg, editEmail) {
+  const c = cust(code), a = accOf(code), note = msg ? `<div class="card p-3 text-sm" style="${msg[0] === "ok" ? "background:#ecfdf5;color:#065f46" : "color:#dc2626"}">${esc(msg[1])}</div>` : "";
+  const login = `<span class="muted">Link đăng nhập: <b style="color:var(--ink)">https://oms.skylane.vn/portal/dang-nhap</b></span>`;
+  openDialog(`Tài khoản cổng khách — ${code} · ${c.name}`, `<div class="grid gap-4" id="f-pa" data-code="${code}">${note}
+    ${!a ? `<div class="flex flex-wrap items-end gap-2"><label class="f flex-1" style="min-width:260px"><span>Email khách cung cấp (= tên đăng nhập)</span><input class="inp" id="pa-email" type="email" placeholder="khachhang@congty.com" value="${esc(c.email || "")}"></label><button class="btn" data-a="pa-create">+ Tạo tài khoản</button></div>
+      <p class="-mt-2 text-xs muted">Mỗi khách 1 tài khoản. Mật khẩu mặc định <b>123456</b> — gửi cho khách link đăng nhập, email và mật khẩu mặc định; khách phải đổi mật khẩu ngay lần đầu.</p>`
+    : `<div class="card grid gap-1 p-3 text-sm"><div class="flex flex-wrap items-center gap-2"><b>${esc(a.email)}</b>${accBadge(a)}</div><span class="muted">Đăng nhập gần nhất: ${a.lastLogin ? dtVi(a.lastLogin) : "Chưa đăng nhập"}</span>${login}</div>
+      ${editEmail ? `<div class="flex flex-wrap items-end gap-2"><label class="f flex-1" style="min-width:260px"><span>Email đăng nhập mới</span><input class="inp" id="pa-new-email" type="email" value="${esc(a.email)}"></label><button class="btn" data-a="pa-email-save" data-id="${a.id}">Lưu email</button></div>` : ""}
+      <div class="flex flex-wrap justify-end gap-2">${editEmail ? "" : `<button class="btn o" data-a="pa-email" data-id="${a.id}">✉ Đổi email</button>`}<button class="btn o" data-a="pa-reset" data-id="${a.id}" title="Đặt lại mật khẩu về 123456 (khách phải đổi lại)">Đặt lại mật khẩu</button><button class="btn o" data-a="pa-lock" data-id="${a.id}">${a.active ? "Khóa" : "Mở khóa"}</button></div>`}
+    <div class="flex justify-end"><button class="btn g" data-a="close">Đóng</button></div></div>`);
 }
-function paDialog(code, msg) {
-  const c = cust(code), list = accs().filter((a) => a.customer === code).sort((a, b) => a.email.localeCompare(b.email));
-  openDialog(`Tài khoản cổng khách — ${code} · ${c.name}`, `<div class="grid gap-4" id="f-pa" data-code="${code}">${msg ? `<div class="card p-3 text-sm" style="${msg[0] === "ok" ? "background:#ecfdf5;color:#065f46" : "color:#dc2626"}">${esc(msg[1])}</div>` : ""}
-    <div class="flex flex-wrap items-end gap-2"><label class="f flex-1" style="min-width:260px"><span>Email khách cung cấp (= tên đăng nhập)</span><input class="inp" id="pa-email" type="email" placeholder="khachhang@congty.com"></label><button class="btn" data-a="pa-create">+ Tạo tài khoản</button></div>
-    <p class="-mt-2 text-xs muted">Mật khẩu mặc định <b>123456</b>. Gửi cho khách: link đăng nhập, email và mật khẩu mặc định — khách sẽ được yêu cầu đổi mật khẩu ngay lần đầu.</p>
-    ${list.length ? `<div class="card scroll"><table class="t"><thead><tr><th>Email</th><th>Trạng thái</th><th>Đăng nhập gần nhất</th><th></th></tr></thead><tbody>${list.map((a) => `<tr><td><b>${esc(a.email)}</b></td><td>${!a.active ? badge("Đã khóa") : a.mustChange ? badge("Chờ đổi mật khẩu", "warn") : badge("Hoạt động", "ok")}</td><td class="text-sm muted">${a.lastLogin ? dtVi(a.lastLogin) : "Chưa đăng nhập"}</td><td><span class="flex justify-end gap-1"><button class="btn g sm" data-a="pa-reset" data-id="${a.id}" title="Đặt lại mật khẩu về 123456 (khách phải đổi lại)">Đặt lại MK</button><button class="btn g sm" data-a="pa-lock" data-id="${a.id}">${a.active ? "Khóa" : "Mở khóa"}</button></span></td></tr>`).join("")}</tbody></table></div>` : `<p class="rounded-md border border-dashed line p-6 text-center text-sm muted">Khách chưa có tài khoản nào.</p>`}
-    <div class="flex justify-end"><button class="btn o" data-a="close">Đóng</button></div></div>`);
-}
+/** Dữ liệu cũ có thể có nhiều tài khoản / khách → giữ tài khoản tạo đầu tiên */
+(() => { const seen = new Set(); if (S.accounts) S.accounts = S.accounts.filter((a) => !seen.has(a.customer) && seen.add(a.customer)); })();
 
 // ---- Thao tác ----
 Object.assign(A, {
@@ -450,7 +452,7 @@ Object.assign(A, {
     location.hash = "kh"; render(); toast(first ? "Đã đặt mật khẩu mới — chào mừng bạn đến cổng khách hàng SkyLane." : "Đã đổi mật khẩu.");
   },
   "p-logout": () => {
-    if (ui.viewAs) { ui.viewAs = null; location.hash = "cong-khach-hang"; render(); return; }
+    if (ui.viewAs) { ui.viewAs = null; location.hash = "khach-hang"; render(); return; }
     S.me = "portal-login"; save(); location.hash = "kh"; render();
   },
   "p-save": () => pSave(),
@@ -484,11 +486,21 @@ Object.assign(A, {
   "pa-view": (el) => { ui.viewAs = el.dataset.id; ui.pq = null; location.hash = "kh"; render(); toast(`Đang xem cổng với tư cách khách ${el.dataset.id} — chỉ xem.`); },
   "pa-create": () => {
     const code = $("#f-pa").dataset.code, email = QR.normEmail($("#pa-email").value);
+    if (accOf(code)) return paDialog(code, ["bad", "Khách này đã có tài khoản — mỗi khách chỉ 1 tài khoản."]);
     if (!QR.isEmail(email)) return paDialog(code, ["bad", "Email không hợp lệ."]);
     const dup = accs().find((a) => a.email === email);
     if (dup) return paDialog(code, ["bad", `Email này đã là tài khoản của khách ${dup.customer}.`]);
     accs().push({ id: `acc-${S.seq++}`, email, customer: code, pw: QR.DEFAULT_PASSWORD, active: true, mustChange: true, lastLogin: null });
     save(); render(); paDialog(code, ["ok", `Đã tạo tài khoản ${email} — mật khẩu mặc định ${QR.DEFAULT_PASSWORD}, khách sẽ phải đổi ở lần đăng nhập đầu.`]);
+  },
+  "pa-email": (el) => { const a = accs().find((x) => x.id === el.dataset.id); paDialog(a.customer, null, true); },
+  "pa-email-save": (el) => {
+    const a = accs().find((x) => x.id === el.dataset.id), email = QR.normEmail($("#pa-new-email").value);
+    if (!QR.isEmail(email)) return paDialog(a.customer, ["bad", "Email không hợp lệ."], true);
+    if (email === a.email) return paDialog(a.customer, ["bad", "Email mới trùng email hiện tại."], true);
+    const dup = accs().find((x) => x.email === email && x.id !== a.id);
+    if (dup) return paDialog(a.customer, ["bad", `Email này đã là tài khoản của khách ${dup.customer}.`], true);
+    const old = a.email; a.email = email; save(); render(); paDialog(a.customer, ["ok", `Đã đổi email đăng nhập ${old} → ${email}.`]);
   },
   "pa-reset": (el) => { const a = accs().find((x) => x.id === el.dataset.id); Object.assign(a, { pw: QR.DEFAULT_PASSWORD, mustChange: true }); save(); paDialog(a.customer, ["ok", `Đã đặt lại mật khẩu ${a.email} về ${QR.DEFAULT_PASSWORD}.`]); },
   "pa-lock": (el) => { const a = accs().find((x) => x.id === el.dataset.id); a.active = !a.active; if (!a.active && S.me === `acc:${a.id}`) S.me = "portal-login"; save(); render(); paDialog(a.customer, ["ok", `Đã ${a.active ? "mở khóa" : "khóa"} tài khoản ${a.email}.`]); },

@@ -80,7 +80,8 @@ export const customers = pgTable("customers", {
 // --- Cổng khách hàng: tài khoản đăng nhập của khách (id = auth.users.id) -------
 export const customerAccounts = pgTable("customer_accounts", {
   id: uuid("id").primaryKey(),
-  customerCode: text("customer_code").notNull().references(() => customers.customerCode, { onUpdate: "cascade" }),
+  /** Mỗi khách tối đa 1 tài khoản cổng (uq_customer_accounts_customer) */
+  customerCode: text("customer_code").notNull().unique().references(() => customers.customerCode, { onUpdate: "cascade" }),
   email: text("email").notNull().unique(),
   isActive: boolean("is_active").notNull().default(true),
   mustChangePassword: boolean("must_change_password").notNull().default(true),

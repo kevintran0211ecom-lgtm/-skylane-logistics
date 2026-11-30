@@ -1,11 +1,15 @@
 import "server-only";
 import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { appUsers, customers, priceGroups, routes, suppliers } from "@/drizzle/schema";
+import { appUsers, customerAccounts, customers, priceGroups, routes, suppliers } from "@/drizzle/schema";
 
-export async function listCustomers({ q, page, pageSize }: { q?: string; page: number; pageSize: number }) {
+/** Mục Khách hàng (gộp Cổng khách hàng): kèm tài khoản cổng (tối đa 1/khách); Sale chỉ thấy khách mình */
+export async function listCustomers({ q, page, pageSize, saleUserId }: { q?: string; page: number; pageSize: number; saleUserId?: string | null }) {
   const term = q?.trim();
-  const where = term ? or(ilike(customers.customerCode, `%${term}%`), ilike(customers.name, `%${term}%`)) : undefined;
+  const where = and(
+    term ? or(ilike(customers.customerCode, `%${term}%`), ilike(customers.name, `%${term}%`)) : undefined,
+    saleUserId ? eq(customers.saleUserId, saleUserId) : undefined,
+  );
   const [rows, [{ count }]] = await Promise.all([
     db
       .select({
@@ -24,9 +28,15 @@ export async function listCustomers({ q, page, pageSize }: { q?: string; page: n
         syncConfig: customers.syncConfig,
         isActive: customers.isActive,
         note: customers.note,
+        accountId: customerAccounts.id,
+        accountEmail: customerAccounts.email,
+        accountActive: customerAccounts.isActive,
+        accountMustChange: customerAccounts.mustChangePassword,
+        accountLastLogin: customerAccounts.lastLoginAt,
       })
       .from(customers)
       .leftJoin(appUsers, eq(appUsers.id, customers.saleUserId))
+      .leftJoin(customerAccounts, eq(customerAccounts.customerCode, customers.customerCode))
       .where(where)
       .orderBy(asc(customers.customerCode))
       .limit(pageSize)

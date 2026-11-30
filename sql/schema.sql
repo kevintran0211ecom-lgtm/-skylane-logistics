@@ -736,3 +736,7 @@ CREATE INDEX ix_customer_accounts_customer ON customer_accounts (customer_code);
 ALTER TABLE customer_accounts ENABLE ROW LEVEL SECURITY;
 
 ALTER TABLE order_drafts ADD COLUMN created_by_account UUID REFERENCES customer_accounts(id) ON DELETE SET NULL;
+
+-- Migration 008 (đã gộp): mỗi khách tối đa 1 tài khoản cổng
+DROP INDEX IF EXISTS ix_customer_accounts_customer;
+ALTER TABLE customer_accounts ADD CONSTRAINT uq_customer_accounts_customer UNIQUE (customer_code);

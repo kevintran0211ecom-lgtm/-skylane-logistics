@@ -1,7 +1,7 @@
 -- =============================================================================
 -- 007 — CỔNG KHÁCH HÀNG (giai đoạn 1)
 --  * customer_accounts: tài khoản đăng nhập của khách (id = auth.users.id), gắn 1 mã khách.
---    Nhiều email có thể cùng 1 mã khách; không phân quyền bên trong tài khoản khách.
+--    (Từ 008: mỗi mã khách tối đa 1 tài khoản / 1 email.)
 --    SkyLane tạo tài khoản với mật khẩu mặc định → must_change_password = true,
 --    khách phải đổi mật khẩu ở lần đăng nhập đầu.
 --  * Đơn khách đặt trên cổng vào Đơn hàng dự báo với nguồn 'PORTAL'.

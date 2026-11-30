@@ -1,7 +1,7 @@
 "use server";
-/** Nội bộ: quản lý tài khoản cổng khách hàng (Admin / Kế toán) */
+/** Nội bộ (mục Khách hàng): tài khoản cổng khách — mỗi khách tối đa 1 tài khoản, email = tên đăng nhập */
 import { revalidatePath } from "next/cache";
-import { and, asc, eq } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appUsers, customerAccounts, customers } from "@/drizzle/schema";
 import { authAdmin } from "@/lib/supabase/server";
@@ -10,34 +10,18 @@ import type { ActionState } from "@/lib/action-state";
 import { guard } from "@/lib/auth/session";
 import { DEFAULT_PASSWORD, isEmail, normEmail } from "./rules";
 
-export interface CustomerAccountRow {
-  id: string;
-  email: string;
-  isActive: boolean;
-  mustChangePassword: boolean;
-  lastLoginAt: string | null;
-  createdAt: string;
-}
-
-export async function listCustomerAccountsAction(customerCode: string): Promise<{ ok: true; rows: CustomerAccountRow[] } | { ok: false; error: string }> {
-  const g = await guard("portal.accounts");
-  if (!g.ok) return g;
-  const rows = await db
-    .select({
-      id: customerAccounts.id,
-      email: customerAccounts.email,
-      isActive: customerAccounts.isActive,
-      mustChangePassword: customerAccounts.mustChangePassword,
-      lastLoginAt: customerAccounts.lastLoginAt,
-      createdAt: customerAccounts.createdAt,
-    })
-    .from(customerAccounts)
-    .where(eq(customerAccounts.customerCode, customerCode))
-    .orderBy(asc(customerAccounts.email));
-  return { ok: true, rows: rows.map((r) => ({ ...r, lastLoginAt: r.lastLoginAt ? String(r.lastLoginAt) : null, createdAt: String(r.createdAt) })) };
-}
-
 const errMsg = (e: unknown) => (e instanceof Error && !("code" in e) ? e.message : dbErrorMessage(e));
+
+/** Email đã dùng cho nhân viên hoặc khách khác → câu báo lỗi; còn trống → null */
+async function emailTaken(email: string, exceptAccountId?: string): Promise<string | null> {
+  const [[staff], [dup]] = await Promise.all([
+    db.select({ id: appUsers.id }).from(appUsers).where(eq(appUsers.email, email)),
+    db.select({ id: customerAccounts.id, code: customerAccounts.customerCode }).from(customerAccounts).where(eq(customerAccounts.email, email)),
+  ]);
+  if (staff) return "Email này đang là tài khoản nhân viên SkyLane — dùng email khác cho khách.";
+  if (dup && dup.id !== exceptAccountId) return `Email này đã là tài khoản của khách ${dup.code}.`;
+  return null;
+}
 
 /** Tạo tài khoản: tên đăng nhập = email khách cung cấp, mật khẩu mặc định 123456 (bắt đổi ở lần đăng nhập đầu) */
 export async function createCustomerAccount(_p: ActionState, fd: FormData): Promise<ActionState> {
@@ -46,14 +30,14 @@ export async function createCustomerAccount(_p: ActionState, fd: FormData): Prom
   const customerCode = String(fd.get("customerCode") ?? "").trim().toUpperCase();
   const email = normEmail(String(fd.get("email") ?? ""));
   if (!isEmail(email)) return { ok: false, error: "Email không hợp lệ.", fieldErrors: { email: "Email không hợp lệ" } };
-  const [[c], [staff], [dup]] = await Promise.all([
+  const [[c], [has]] = await Promise.all([
     db.select({ code: customers.customerCode }).from(customers).where(eq(customers.customerCode, customerCode)),
-    db.select({ id: appUsers.id }).from(appUsers).where(eq(appUsers.email, email)),
-    db.select({ code: customerAccounts.customerCode }).from(customerAccounts).where(eq(customerAccounts.email, email)),
+    db.select({ email: customerAccounts.email }).from(customerAccounts).where(eq(customerAccounts.customerCode, customerCode)),
   ]);
   if (!c) return { ok: false, error: `Không có khách hàng ${customerCode}.` };
-  if (staff) return { ok: false, error: "Email này đang là tài khoản nhân viên SkyLane — dùng email khác cho khách." };
-  if (dup) return { ok: false, error: `Email này đã là tài khoản của khách ${dup.code}.` };
+  if (has) return { ok: false, error: `Khách ${customerCode} đã có tài khoản ${has.email} — mỗi khách chỉ 1 tài khoản; dùng “Đổi email” nếu cần.` };
+  const taken = await emailTaken(email);
+  if (taken) return { ok: false, error: taken, fieldErrors: { email: taken } };
   try {
     const created = await authAdmin("users", {
       method: "POST",
@@ -73,7 +57,7 @@ export async function createCustomerAccount(_p: ActionState, fd: FormData): Prom
   return { ok: true, message: `Đã tạo tài khoản ${email} — mật khẩu mặc định ${DEFAULT_PASSWORD}, khách sẽ phải đổi ở lần đăng nhập đầu.` };
 }
 
-/** Đặt lại mật khẩu về 123456 (bắt đổi lại) hoặc khóa / mở khóa */
+/** Đặt lại mật khẩu về 123456 (bắt đổi lại), khóa / mở khóa, hoặc đổi email đăng nhập */
 export async function updateCustomerAccount(_p: ActionState, fd: FormData): Promise<ActionState> {
   const g = await guard("portal.accounts");
   if (!g.ok) return g;
@@ -81,13 +65,23 @@ export async function updateCustomerAccount(_p: ActionState, fd: FormData): Prom
   const op = String(fd.get("op") ?? "");
   const [acc] = await db.select({ email: customerAccounts.email }).from(customerAccounts).where(eq(customerAccounts.id, id));
   if (!acc) return { ok: false, error: "Không tìm thấy tài khoản." };
+  const newEmail = normEmail(String(fd.get("email") ?? ""));
+  if (op === "email") {
+    if (!isEmail(newEmail)) return { ok: false, error: "Email không hợp lệ.", fieldErrors: { email: "Email không hợp lệ" } };
+    if (newEmail === acc.email) return { ok: false, error: "Email mới trùng email hiện tại." };
+    const taken = await emailTaken(newEmail, id);
+    if (taken) return { ok: false, error: taken, fieldErrors: { email: taken } };
+  }
   try {
     if (op === "reset") {
       await authAdmin(`users/${id}`, { method: "PUT", body: { password: DEFAULT_PASSWORD } });
       await db.update(customerAccounts).set({ mustChangePassword: true }).where(eq(customerAccounts.id, id));
     } else if (op === "lock" || op === "unlock") {
       await authAdmin(`users/${id}`, { method: "PUT", body: { ban_duration: op === "lock" ? "876000h" : "none" } });
-      await db.update(customerAccounts).set({ isActive: op === "unlock" }).where(and(eq(customerAccounts.id, id)));
+      await db.update(customerAccounts).set({ isActive: op === "unlock" }).where(eq(customerAccounts.id, id));
+    } else if (op === "email") {
+      await authAdmin(`users/${id}`, { method: "PUT", body: { email: newEmail, email_confirm: true } });
+      await db.update(customerAccounts).set({ email: newEmail }).where(eq(customerAccounts.id, id));
     } else return { ok: false, error: "Thao tác không hợp lệ." };
   } catch (e) {
     return { ok: false, error: errMsg(e) };
@@ -96,6 +90,12 @@ export async function updateCustomerAccount(_p: ActionState, fd: FormData): Prom
   return {
     ok: true,
     message:
-      op === "reset" ? `Đã đặt lại mật khẩu ${acc.email} về ${DEFAULT_PASSWORD}.` : op === "lock" ? `Đã khóa tài khoản ${acc.email}.` : `Đã mở khóa tài khoản ${acc.email}.`,
+      op === "reset"
+        ? `Đã đặt lại mật khẩu ${acc.email} về ${DEFAULT_PASSWORD}.`
+        : op === "email"
+          ? `Đã đổi email đăng nhập ${acc.email} → ${newEmail}.`
+          : op === "lock"
+            ? `Đã khóa tài khoản ${acc.email}.`
+            : `Đã mở khóa tài khoản ${acc.email}.`,
   };
 }

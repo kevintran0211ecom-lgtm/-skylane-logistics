@@ -1,8 +1,8 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import type { ColumnDef } from "@tanstack/react-table";
-import { Pencil, Plus } from "lucide-react";
+import { Eye, Pencil, Plus, UserRound } from "lucide-react";
 import { DataTable } from "@/components/data-table";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -12,6 +12,8 @@ import { submitWithoutReset } from "@/lib/form-submit";
 import { saveCustomer } from "@/lib/catalog/actions";
 import type { CustomerRow } from "@/lib/catalog/queries";
 import { SYNC_SOURCES } from "@/lib/labels";
+import { startViewAs } from "@/lib/portal/actions";
+import { AccountPanel, accountBadge } from "./account-panel";
 
 type Option = { code: string; name: string; adjustPct: string };
 type User = { id: string; fullName: string };
@@ -24,9 +26,22 @@ export function CustomersView(props: {
   groups: Option[];
   users: User[];
   canManage: boolean;
+  canAccounts: boolean;
+  portalUrl: string | null;
 }) {
   const [editing, setEditing] = useState<CustomerRow | "new" | null>(null);
+  const [account, setAccount] = useState<CustomerRow | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [viewing, startView] = useTransition();
+  const [origin, setOrigin] = useState(props.portalUrl ?? "");
+  useEffect(() => {
+    if (!props.portalUrl) setOrigin(window.location.origin);
+  }, [props.portalUrl]);
+  const loginUrl = `${origin}/portal/dang-nhap`;
+  const closeAccount = useCallback((msg?: string) => {
+    setAccount(null);
+    if (msg) setNotice(msg);
+  }, []);
 
   const columns = useMemo<ColumnDef<CustomerRow, unknown>[]>(
     () => [
@@ -54,23 +69,44 @@ export function CustomersView(props: {
             <span className="text-muted-foreground">Tắt</span>
           ),
       },
+      {
+        header: "Tài khoản cổng",
+        cell: ({ row: { original: r } }) =>
+          r.accountId ? (
+            <span className="flex items-center gap-1.5 whitespace-nowrap">
+              <span className="max-w-48 truncate" title={r.accountEmail ?? ""}>
+                {r.accountEmail}
+              </span>
+              {accountBadge(r)}
+            </span>
+          ) : (
+            <span className="text-muted-foreground">Chưa có</span>
+          ),
+      },
       { header: "Trạng thái", cell: ({ row }) => (row.original.isActive ? <Badge tone="success">Hoạt động</Badge> : <Badge tone="muted">Ngừng</Badge>) },
-      ...(props.canManage
-        ? [
-            {
-              id: "actions",
-              header: "",
-              meta: { width: 48 },
-              cell: ({ row }: { row: { original: CustomerRow } }) => (
-                <Button variant="ghost" size="icon" onClick={() => setEditing(row.original)} aria-label={`Sửa ${row.original.customerCode}`}>
-                  <Pencil />
-                </Button>
-              ),
-            } satisfies ColumnDef<CustomerRow, unknown>,
-          ]
-        : []),
+      {
+        id: "actions",
+        header: "",
+        cell: ({ row: { original: r } }) => (
+          <div className="flex justify-end gap-1 whitespace-nowrap">
+            {props.canAccounts && (
+              <Button variant="ghost" size="sm" onClick={() => setAccount(r)} title="Tài khoản cổng khách">
+                <UserRound /> Tài khoản
+              </Button>
+            )}
+            <Button variant="ghost" size="sm" disabled={viewing || !r.isActive} onClick={() => startView(() => startViewAs(r.customerCode))} title="Mở cổng khách hàng đúng như khách thấy (chỉ xem)">
+              <Eye /> Xem như khách
+            </Button>
+            {props.canManage && (
+              <Button variant="ghost" size="icon" onClick={() => setEditing(r)} aria-label={`Sửa ${r.customerCode}`}>
+                <Pencil />
+              </Button>
+            )}
+          </div>
+        ),
+      },
     ],
-    [props.canManage],
+    [props.canManage, props.canAccounts, viewing],
   );
 
   return (
@@ -88,6 +124,9 @@ export function CustomersView(props: {
         </Alert>
       )}
       <DataTable columns={columns} data={props.rows} total={props.total} page={props.page} pageSize={props.pageSize} empty="Chưa có khách hàng." />
+      <Dialog open={account !== null} onOpenChange={(o) => !o && setAccount(null)} title={account ? `Tài khoản cổng khách — ${account.customerCode} · ${account.name}` : ""} className="max-w-xl">
+        {account && <AccountPanel key={account.customerCode} row={account} loginUrl={loginUrl} onDone={closeAccount} />}
+      </Dialog>
       <Dialog
         open={editing !== null}
         onOpenChange={(o) => !o && setEditing(null)}

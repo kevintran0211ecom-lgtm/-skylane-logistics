@@ -460,7 +460,7 @@ const AUD = {
   groups: { label: "Nhóm giá", key: (x) => x.code, id: "code", menu: "Nhóm giá", f: { name: "Tên", adjust: "% so với giá chung", active: "Hoạt động", inactiveReason: "Lý do hủy", note: "Ghi chú" } },
   routes: { label: "Tuyến vận chuyển", key: (x) => x.code, id: "code", menu: "Tuyến vận chuyển", f: { supplier: "NCC", service: "Dịch vụ", mode: "Cách tính cân", dim: "Hệ số DIM", active: "Hoạt động", inactiveReason: "Lý do hủy" } },
   versions: { label: "Bảng giá", key: (x) => `${x.routeCode} #${x.id}`, menu: "Kho bảng giá", f: { name: "Tên", status: "Trạng thái", inactiveReason: "Lý do hủy", effectiveFrom: "Hiệu lực từ", effectiveTo: "Hiệu lực đến", zones: "Giá các vùng", note: "Ghi chú" } },
-  accounts: { label: "Tài khoản cổng khách", key: (x) => x.email, menu: "Cổng khách hàng", f: { email: "Email", customer: "Khách hàng", name: "Tên", active: "Hoạt động", pw: "Mật khẩu", mustChange: "Bắt đổi mật khẩu" } },
+  accounts: { label: "Tài khoản cổng khách", key: (x) => x.email, menu: "Khách hàng", f: { email: "Email", customer: "Khách hàng", name: "Tên", active: "Hoạt động", pw: "Mật khẩu", mustChange: "Bắt đổi mật khẩu" } },
   users: { label: "Người dùng", key: (x) => x.name, menu: "Người dùng", f: { name: "Tên", role: "Vai trò" } },
 };
 const AUD_STATUS = { ACTIVE: "Hiệu lực", ARCHIVED: "Đã hủy", CANCELLED: "Đã hủy", DRAFT: "Nháp", CHO_XAC_NHAN: "Chờ xác nhận", DA_XAC_NHAN: "Đã xác nhận", DA_LOAI: "Đã loại" };
@@ -541,8 +541,7 @@ const VIEWS = {
   "bang-ke": { label: "Bảng kê", perm: "statements.view", group: "Tài chính" },
   "tao-bang-ke": { label: "Tạo bảng kê", perm: "statements.manage", group: "Tài chính" },
   "doi-soat": { label: "Đối soát thu tiền", perm: "receipts.view", group: "Tài chính" },
-  "khach-hang": { label: "Khách hàng", perm: "catalog.view", group: "Danh mục" },
-  "cong-khach-hang": { label: "Cổng khách hàng", perm: "portal.viewAs", group: "Danh mục" },
+  "khach-hang": { label: "Khách hàng", perm: "portal.viewAs", group: "Danh mục" }, // gồm tài khoản cổng khách & Xem như khách
   "nhom-gia": { label: "Nhóm giá", perm: "catalog.view", group: "Danh mục" },
   tuyen: { label: "Tuyến vận chuyển", perm: "catalog.view", group: "Danh mục" },
   "bang-gia": { label: "Kho bảng giá", perm: "pricing.view", group: "Danh mục" },
@@ -640,7 +639,7 @@ function render() {
   const v = current();
   syncTabs(v);
   if (chartRO) { chartRO.disconnect(); chartRO = null; }
-  const fn = { dashboard: vDashboard, "don-du-bao": vDrafts, "nhom-gia": vGroups, "don-hang": vOrders, "bao-gia": vQuote, "gia-ban": vSellQuote, "bang-ke": vStatements, "nhat-ky": vLogs, "tao-bang-ke": vStatementNew, "doi-soat": vReconcile, "khach-hang": vCustomers, "cong-khach-hang": vPortalAdmin, tuyen: vRoutes, "bang-gia": vPricing }[v];
+  const fn = { dashboard: vDashboard, "don-du-bao": vDrafts, "nhom-gia": vGroups, "don-hang": vOrders, "bao-gia": vQuote, "gia-ban": vSellQuote, "bang-ke": vStatements, "nhat-ky": vLogs, "tao-bang-ke": vStatementNew, "doi-soat": vReconcile, "khach-hang": vCustomers, tuyen: vRoutes, "bang-gia": vPricing }[v];
   const tb = $("#o-tbl"), keep = tb && ui.lastView === v ? [tb.scrollTop, tb.scrollLeft] : (ui.oScroll && v === "don-hang" ? ui.oScroll : null);
   if (tb) ui.oScroll = [tb.scrollTop, tb.scrollLeft];
   $("#app").innerHTML = shell(fn());
@@ -1974,9 +1973,11 @@ function addProofs(files) {
 // DANH MỤC
 // =============================================================================
 function vCustomers() {
-  const m = can("catalog.manage");
-  return head("Khách hàng", "Sale phụ trách, nhóm giá mặc định và % điều chỉnh quyết định giá bán.", m ? `<button class="btn" data-a="cu-edit" data-id="">+ Thêm khách hàng</button>` : "") + `<div class="card scroll"><table class="t"><thead><tr><th>Mã KH</th><th>Tên</th><th>Liên hệ</th><th>Sale phụ trách</th><th>Nhóm giá</th><th class="num">Điều chỉnh</th><th class="num">Số đơn</th><th>Trạng thái</th>${m ? "<th></th>" : ""}</tr></thead><tbody>
-  ${[...S.customers].sort((a, b) => isOn(b) - isOn(a)).map((c) => `<tr ${offRow(c)}><td><b>${c.code}</b></td><td>${esc(c.name)}</td><td class="text-xs">${esc(c.phone || "")}${c.email ? `<div class="muted">${esc(c.email)}</div>` : ""}${!c.phone && !c.email ? '<span class="muted">—</span>' : ""}</td><td>${esc(S.users.find((u) => u.id === c.saleId)?.name || "—")}</td><td>${c.group ? badge(c.group, "info") : '<span class="muted">Chung</span>'}</td><td class="num">${Number(c.adjust) > 0 ? "+" : ""}${Number(c.adjust)}%</td><td class="num">${S.orders.filter((o) => o.customer === c.code).length}</td><td>${stateCell(c)}</td>${m ? `<td class="whitespace-nowrap">${isOn(c) ? `<button class="btn g sm" data-a="cu-edit" data-id="${c.code}">Sửa</button>` : ""}${cxBtns("customer", c, c.code)}</td>` : ""}</tr>`).join("")}</tbody></table></div>
+  const m = can("catalog.manage"), acc = can("portal.accounts");
+  const list = [...scopedCustomers()].sort((a, b) => isOn(b) - isOn(a));
+  return head("Khách hàng", "Sale phụ trách, nhóm giá, % điều chỉnh và tài khoản cổng khách (mỗi khách 1 email đăng nhập). “Xem như khách” mở cổng đúng như khách thấy (chỉ xem).", m ? `<button class="btn" data-a="cu-edit" data-id="">+ Thêm khách hàng</button>` : "") + `<div class="card scroll"><table class="t"><thead><tr><th>Mã KH</th><th>Tên</th><th>Sale phụ trách</th><th>Nhóm giá</th><th class="num">Điều chỉnh</th><th>Tài khoản cổng</th><th>Trạng thái</th><th></th></tr></thead><tbody>
+  ${list.map((c) => `<tr ${offRow(c)}><td><b>${c.code}</b></td><td>${esc(c.name)}</td><td>${esc(S.users.find((u) => u.id === c.saleId)?.name || "—")}</td><td>${c.group ? badge(c.group, "info") : '<span class="muted">Chung</span>'}</td><td class="num">${Number(c.adjust) > 0 ? "+" : ""}${Number(c.adjust)}%</td><td>${accCell(c.code)}</td><td>${stateCell(c)}</td>
+    <td class="whitespace-nowrap"><span class="flex justify-end gap-1">${acc ? `<button class="btn g sm" data-a="pa-acc" data-id="${c.code}">Tài khoản</button>` : ""}${isOn(c) ? `<button class="btn g sm" data-a="pa-view" data-id="${c.code}" title="Mở cổng khách đúng như khách thấy (chỉ xem)">👁 Xem như khách</button>` : ""}${m && isOn(c) ? `<button class="btn g sm" data-a="cu-edit" data-id="${c.code}">Sửa</button>` : ""}${m ? cxBtns("customer", c, c.code) : ""}</span></td></tr>`).join("") || `<tr><td colspan="8" class="py-6 text-center muted">Không có khách hàng.</td></tr>`}</tbody></table></div>
   <p class="mt-2 text-xs muted">Ưu tiên giá bán: giá riêng Mã KH (SKL116 có giá riêng tuyến VNFZZXR) → bảng giá riêng của nhóm × (1 + % khách) → bảng giá chung × (1 + % nhóm) × (1 + % khách). Sửa sẽ tính lại ngay đơn chưa khóa giá.</p>`;
 }
 function vGroups() {

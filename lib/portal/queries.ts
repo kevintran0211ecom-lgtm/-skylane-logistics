@@ -352,24 +352,3 @@ export async function portalCustomerName(customerCode: string) {
   const [c] = await db.select({ name: customers.name }).from(customers).where(eq(customers.customerCode, customerCode));
   return c?.name ?? null;
 }
-
-// -----------------------------------------------------------------------------
-// Nội bộ: danh sách khách + số tài khoản cổng (trang Cổng khách hàng)
-// -----------------------------------------------------------------------------
-export async function listPortalCustomers(saleUserId?: string | null) {
-  return db
-    .select({
-      code: customers.customerCode,
-      name: customers.name,
-      isActive: customers.isActive,
-      accounts: sql<number>`count(${customerAccounts.id})::int`,
-      activeAccounts: sql<number>`count(${customerAccounts.id}) filter (where ${customerAccounts.isActive})::int`,
-      lastLoginAt: sql<string | null>`max(${customerAccounts.lastLoginAt})::text`,
-    })
-    .from(customers)
-    .leftJoin(customerAccounts, eq(customerAccounts.customerCode, customers.customerCode))
-    .where(saleUserId ? eq(customers.saleUserId, saleUserId) : undefined)
-    .groupBy(customers.customerCode, customers.name, customers.isActive)
-    .orderBy(asc(customers.customerCode));
-}
-export type PortalCustomerRow = Awaited<ReturnType<typeof listPortalCustomers>>[number];

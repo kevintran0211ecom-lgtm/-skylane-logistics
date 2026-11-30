@@ -44,7 +44,7 @@ const MATRIX = {
   "logs.view": ["ADMIN"], // nhật ký thao tác
   // Cổng khách hàng
   "portal.accounts": ["ADMIN", "KE_TOAN", "CSKH"], // tạo / đặt lại mật khẩu / khóa tài khoản khách
-  "portal.viewAs": ["ADMIN", "KE_TOAN", "SALE", "CSKH"], // "Xem như khách" (Sale: chỉ khách mình) — chỉ xem
+  "portal.viewAs": ["ADMIN", "KE_TOAN", "SALE", "CSKH"], // cũng là quyền vào mục Khách hàng // "Xem như khách" (Sale: chỉ khách mình) — chỉ xem
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof MATRIX;
@@ -79,14 +79,13 @@ export const ROUTE_PERMISSION: Record<string, Permission> = {
   "/dashboard": "dashboard.view",
   "/don-du-bao": "drafts.view",
   "/don-hang": "orders.view",
-  "/khach-hang": "catalog.view",
+  "/khach-hang": "portal.viewAs", // gồm tài khoản cổng & "Xem như khách"; Sale chỉ thấy khách mình
   "/nhom-gia": "catalog.view",
   "/tuyen": "catalog.view",
   "/bang-gia": "pricing.view",
   "/bang-ke": "statements.view",
   "/doi-soat": "receipts.view",
   "/bao-gia": "quote.cost",
-  "/cong-khach-hang": "portal.viewAs",
   "/gia-ban": "quote.view",
   "/nguoi-dung": "users.manage",
   "/nhat-ky": "logs.view",
