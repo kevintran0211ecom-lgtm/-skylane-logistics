@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
 import { Boxes, ChevronDown, Copy, Download, FileSpreadsheet, Inbox, Lock, PencilLine, Search, X } from "lucide-react";
@@ -14,8 +14,9 @@ import type { OrderRow } from "@/lib/orders/queries";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/orders/schemas";
 import { DATE_FIELDS, type OrderListFilter } from "@/lib/orders/filters";
 import type { OrderEditField } from "@/lib/orders/edit";
-import { sumOrders, toTsv, type OrderTotals } from "@/lib/orders/totals";
-import { listOrderCodesAction } from "@/lib/orders/actions";
+import { sumOrders, type OrderTotals } from "@/lib/orders/totals";
+import { boxAt, colFromEvent, CopyBox, type CopyBoxState } from "@/components/copy-box";
+import type { CopyColumns } from "@/lib/copy-box";
 import { viDate } from "@/lib/pricing/versioning";
 import { formatKg } from "@/lib/labels";
 import { cn, formatMoney } from "@/lib/utils";
@@ -48,8 +49,6 @@ function Weight({ value, overridden }: { value: string; overridden?: boolean }) 
   );
 }
 
-type Menu = { x: number; y: number; row: OrderRow | null };
-
 export function OrdersView(props: {
   rows: OrderRow[];
   total: number;
@@ -73,7 +72,7 @@ export function OrdersView(props: {
   const [dialog, setDialog] = useState<"bulk" | "export" | "excel" | null>(null);
   const [packagesOf, setPackagesOf] = useState<OrderRow | null>(null);
   const [detailOf, setDetailOf] = useState<OrderRow | null>(null);
-  const [menu, setMenu] = useState<Menu | null>(null);
+  const [box, setBox] = useState<CopyBoxState<OrderRow> | null>(null);
   const [toast, setToast] = useState<{ tone: "success" | "warning" | "danger"; text: string } | null>(null);
   const canBulk = perms.bulkFields.length > 0;
   const selectedIds = Object.keys(selected).filter((k) => selected[k]);
@@ -110,42 +109,42 @@ export function OrdersView(props: {
       flash("danger", "Trình duyệt chặn sao chép — hãy cho phép quyền clipboard.");
     }
   };
-  const rowsTsv = (rows: OrderRow[]) =>
-    toTsv(
-      ["Mã vận đơn", "Tracking", "Mã KH", "Tên khách hàng", "Tuyến", "Tuyến chỉ định", "Điểm đến", "Trạng thái", "Ngày gửi", "Thời gian xuất hàng", "Số kiện", "Cân thực", "Quy đổi", "Tính phí", "Xuất hàng", ...(perms.showMoney ? ["Giá bán", "Giá gốc", "Lợi nhuận"] : []), "Công nợ"],
-      rows.map((o) => [
-        o.billCode, o.trackingNumber, o.customerCode, o.customerName, o.routeCode, o.assignedRouteCode, o.destinationIso2, o.status, viDate(o.pricingDate), dtVi(o.exportedAt),
-        o.packageCount, formatKg(o.actualWeight), formatKg(o.volumetricWeight), formatKg(o.billedWeight), formatKg(o.shippedWeight),
-        ...(perms.showMoney ? [Math.round(Number(o.sellAmount)), Math.round(Number(o.costAmount)), Math.round(Number(o.profit))] : []), o.debtStatus,
-      ]),
-    );
-  const copyAllCodes = async () => {
-    const r = await listOrderCodesAction({ q: filter.q, status: filter.status, dateField: filter.dateField, from: filter.from, to: filter.to, sort: filter.sort, dir: filter.dir });
-    if (!r.ok) return flash("danger", r.error);
-    await copy(r.codes.join("\n"), `${r.codes.length.toLocaleString("vi-VN")} mã vận đơn (tất cả dòng theo bộ lọc)${r.truncated ? " — giới hạn 20.000 mã" : ""}`);
-  };
-  const closeMenu = useCallback(() => setMenu(null), []);
-  useEffect(() => {
-    if (!menu) return;
-    const openedAt = Date.now();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && closeMenu();
-    const onScroll = () => Date.now() - openedAt > 250 && closeMenu(); // bỏ qua cuộn quán tính ngay lúc mở menu
-    window.addEventListener("click", closeMenu);
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("click", closeMenu);
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [menu, closeMenu]);
+  const closeBox = useCallback(() => setBox(null), []);
+  /** Cột sao chép được — khóa trùng id cột của bảng (DataTable gắn data-col) */
+  const copyCols = useMemo<CopyColumns<OrderRow>>(
+    () => ({
+      bill: { label: "Mã vận đơn", get: (o) => o.billCode },
+      tracking: { label: "Tracking", get: (o) => o.trackingNumber },
+      customer: { label: "Mã KH", get: (o) => o.customerCode },
+      customerName: { label: "Tên khách hàng", get: (o) => o.customerName },
+      route: { label: "Tuyến", get: (o) => o.routeCode },
+      iso2: { label: "Điểm đến", get: (o) => o.destinationIso2 },
+      status: { label: "Trạng thái", get: (o) => o.status },
+      date: { label: "Ngày gửi", get: (o) => viDate(o.pricingDate) },
+      exported: { label: "Thời gian xuất hàng", get: (o) => dtVi(o.exportedAt) },
+      pkgs: { label: "Số kiện", get: (o) => o.packageCount },
+      actual: { label: "Cân thực", get: (o) => formatKg(o.actualWeight) },
+      vol: { label: "Cân quy đổi", get: (o) => formatKg(o.volumetricWeight) },
+      billed: { label: "Cân tính phí", get: (o) => formatKg(o.billedWeight) },
+      shipped: { label: "Cân xuất hàng", get: (o) => formatKg(o.shippedWeight) },
+      ...(perms.showMoney
+        ? {
+            sell: { label: "Giá bán", get: (o: OrderRow) => formatMoney(o.sellAmount) },
+            cost: { label: "Giá gốc", get: (o: OrderRow) => formatMoney(o.costAmount) },
+            profit: { label: "Lợi nhuận", get: (o: OrderRow) => formatMoney(o.profit) },
+          }
+        : {}),
+      debt: { label: "Công nợ", get: (o) => o.debtStatus },
+    }),
+    [perms.showMoney],
+  );
 
   const columns = useMemo<ColumnDef<OrderRow, unknown>[]>(() => {
     const m = (meta: ColumnMeta) => meta;
     const right = (sortKey: string) => m({ sortKey, align: "right" });
     return [
       {
-        header: "Mã vận đơn",
+        id: "bill", header: "Mã vận đơn",
         meta: m({ sortKey: "billCode", width: 150 }),
         cell: ({ row: { original: o } }) => (
           <span className="flex min-w-28 items-center gap-1">
@@ -156,11 +155,11 @@ export function OrdersView(props: {
           </span>
         ),
       },
-      { header: "Tracking", meta: m({ sortKey: "trackingNumber" }), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap">{o.trackingNumber}</span> },
-      { header: "Mã KH", meta: m({ sortKey: "customerCode" }), cell: ({ row: { original: o } }) => <span className="font-medium">{o.customerCode}</span> },
-      { header: "Tên khách hàng", meta: m({ sortKey: "customerName" }), cell: ({ row: { original: o } }) => <span className="block max-w-40 truncate" title={o.customerName}>{o.customerName}</span> },
+      { id: "tracking", header: "Tracking", meta: m({ sortKey: "trackingNumber" }), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap">{o.trackingNumber}</span> },
+      { id: "customer", header: "Mã KH", meta: m({ sortKey: "customerCode" }), cell: ({ row: { original: o } }) => <span className="font-medium">{o.customerCode}</span> },
+      { id: "customerName", header: "Tên khách hàng", meta: m({ sortKey: "customerName" }), cell: ({ row: { original: o } }) => <span className="block max-w-40 truncate" title={o.customerName}>{o.customerName}</span> },
       {
-        header: "Tuyến / Chỉ định",
+        id: "route", header: "Tuyến / Chỉ định",
         meta: m({ sortKey: "routeCode" }),
         cell: ({ row: { original: o } }) => (
           <div className="whitespace-nowrap">
@@ -169,15 +168,15 @@ export function OrdersView(props: {
           </div>
         ),
       },
-      { header: "Đến", meta: m({ sortKey: "destinationIso2" }), accessorKey: "destinationIso2" },
-      { header: "Trạng thái", meta: m({ sortKey: "status" }), cell: ({ row: { original: o } }) => <Badge tone={STATUS_TONE[o.status]}>{o.status}</Badge> },
-      { header: "Ngày gửi", meta: m({ sortKey: "pricingDate" }), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap tabular-nums">{viDate(o.pricingDate)}</span> },
-      { header: "Thời gian xuất hàng", meta: m({ sortKey: "exportedAt" }), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap tabular-nums">{dtVi(o.exportedAt) || "–"}</span> },
-      { header: "Kiện", meta: right("packageCount"), cell: ({ row: { original: o } }) => <span className="tabular-nums">{o.packageCount}</span> },
-      { header: "Cân thực", meta: right("actualWeight"), cell: ({ row: { original: o } }) => <Weight value={o.actualWeight} overridden={o.manualOverrides.includes("actual_weight")} /> },
-      { header: "Quy đổi", meta: right("volumetricWeight"), cell: ({ row: { original: o } }) => <Weight value={o.volumetricWeight} overridden={o.manualOverrides.includes("volumetric_weight")} /> },
+      { id: "iso2", header: "Đến", meta: m({ sortKey: "destinationIso2" }), accessorKey: "destinationIso2" },
+      { id: "status", header: "Trạng thái", meta: m({ sortKey: "status" }), cell: ({ row: { original: o } }) => <Badge tone={STATUS_TONE[o.status]}>{o.status}</Badge> },
+      { id: "date", header: "Ngày gửi", meta: m({ sortKey: "pricingDate" }), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap tabular-nums">{viDate(o.pricingDate)}</span> },
+      { id: "exported", header: "Thời gian xuất hàng", meta: m({ sortKey: "exportedAt" }), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap tabular-nums">{dtVi(o.exportedAt) || "–"}</span> },
+      { id: "pkgs", header: "Kiện", meta: right("packageCount"), cell: ({ row: { original: o } }) => <span className="tabular-nums">{o.packageCount}</span> },
+      { id: "actual", header: "Cân thực", meta: right("actualWeight"), cell: ({ row: { original: o } }) => <Weight value={o.actualWeight} overridden={o.manualOverrides.includes("actual_weight")} /> },
+      { id: "vol", header: "Quy đổi", meta: right("volumetricWeight"), cell: ({ row: { original: o } }) => <Weight value={o.volumetricWeight} overridden={o.manualOverrides.includes("volumetric_weight")} /> },
       {
-        header: "Tính phí",
+        id: "billed", header: "Tính phí",
         meta: right("billedWeight"),
         cell: ({ row: { original: o } }) => (
           <span className="font-medium">
@@ -185,11 +184,11 @@ export function OrdersView(props: {
           </span>
         ),
       },
-      { header: "Xuất hàng", meta: right("shippedWeight"), cell: ({ row: { original: o } }) => <Weight value={o.shippedWeight} overridden={o.manualOverrides.includes("shipped_weight")} /> },
+      { id: "shipped", header: "Xuất hàng", meta: right("shippedWeight"), cell: ({ row: { original: o } }) => <Weight value={o.shippedWeight} overridden={o.manualOverrides.includes("shipped_weight")} /> },
       ...(perms.showMoney
         ? ([
             {
-              header: "Giá bán",
+              id: "sell", header: "Giá bán",
               meta: right("sellAmount"),
               cell: ({ row: { original: o } }) => (
                 <span className={cn("tabular-nums", o.manualOverrides.includes("sell_amount") && "font-medium text-amber-700")}>
@@ -199,7 +198,7 @@ export function OrdersView(props: {
               ),
             },
             {
-              header: "Giá gốc",
+              id: "cost", header: "Giá gốc",
               meta: right("costAmount"),
               cell: ({ row: { original: o } }) => (
                 <span className={cn("tabular-nums text-muted-foreground", o.manualOverrides.includes("cost_amount") && "font-medium text-amber-700")}>
@@ -209,14 +208,14 @@ export function OrdersView(props: {
               ),
             },
             {
-              header: "Lợi nhuận",
+              id: "profit", header: "Lợi nhuận",
               meta: right("profit"),
               cell: ({ row: { original: o } }) => <span className={cn("font-medium tabular-nums", Number(o.profit) < 0 ? "text-destructive" : "text-emerald-700")}>{formatMoney(o.profit)}</span>,
             },
           ] satisfies ColumnDef<OrderRow, unknown>[])
         : []),
       {
-        header: "Công nợ",
+        id: "debt", header: "Công nợ",
         meta: m({ sortKey: "debtStatus" }),
         cell: ({ row: { original: o } }) => <Badge tone={o.debtStatus === "Đã thanh toán" ? "success" : o.debtStatus === "Chưa thanh toán" ? "muted" : "info"}>{o.debtStatus}</Badge>,
       },
@@ -328,16 +327,17 @@ export function OrdersView(props: {
               </Button>
             </>
           ) : (
-            <span>Chuột phải vào một dòng để sao chép nhanh.</span>
+            <span>Nhấp chuột phải vào một ô để sao chép giá trị cột đó (dòng này / các dòng đã chọn / mã đơn &amp; tracking).</span>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Button
             variant="outline"
+            title="Hoặc nhấp chuột phải vào một ô"
             onClick={(e) => {
               e.stopPropagation();
               const r = e.currentTarget.getBoundingClientRect();
-              setMenu({ x: r.left, y: r.bottom + 4, row: null });
+              setBox(boxAt<OrderRow>(r.left, r.bottom + 4, null, "bill"));
             }}
           >
             <Copy /> Sao chép <ChevronDown />
@@ -386,7 +386,7 @@ export function OrdersView(props: {
         freeze={1}
         onRowContextMenu={(row, e) => {
           e.preventDefault();
-          setMenu({ x: Math.min(e.clientX, window.innerWidth - 300), y: Math.min(e.clientY, window.innerHeight - 260), row });
+          setBox(boxAt(e.clientX, e.clientY, row, colFromEvent(e)));
         }}
         footer={
           <div className="space-y-1 rounded-lg border bg-muted/40 px-3 py-2 text-xs">
@@ -397,38 +397,16 @@ export function OrdersView(props: {
       />
       <p className="mt-2 text-xs text-muted-foreground">* Giá trị đang ghi đè thủ công (không tự tính lại). Biểu tượng khóa = đơn đã khóa giá.</p>
 
-      {menu && (
-        <div
-          role="menu"
-          className="fixed z-50 w-72 rounded-lg border bg-background p-1 text-sm shadow-xl"
-          style={{ left: menu.x, top: menu.y }}
-          onClick={(e) => e.stopPropagation()}
-        >
-          {menu.row && (
-            <>
-              <MenuItem onClick={() => (closeMenu(), copy(menu.row!.billCode, `mã ${menu.row!.billCode}`))}>Sao chép mã dòng này</MenuItem>
-              <MenuItem onClick={() => (closeMenu(), copy(rowsTsv([menu.row!]), "dòng này (đầy đủ cột)"))}>Sao chép dòng này (đầy đủ cột)</MenuItem>
-              <MenuItem onClick={() => (closeMenu(), setDetailOf(menu.row))}>Xem / sửa chi tiết</MenuItem>
-              <hr className="my-1" />
-            </>
-          )}
-          <MenuItem disabled={!pickedRows.length} onClick={() => (closeMenu(), copy(pickedRows.map((r) => r.billCode).join("\n"), `${pickedRows.length} mã vận đơn đã chọn`))}>
-            Sao chép mã các dòng đã chọn ({pickedRows.length})
-          </MenuItem>
-          <MenuItem disabled={!pickedRows.length} onClick={() => (closeMenu(), copy(rowsTsv(pickedRows), `${pickedRows.length} dòng đã chọn — dán vào Excel`))}>
-            Sao chép các dòng đã chọn (đầy đủ cột)
-          </MenuItem>
-          <MenuItem disabled={!props.total} onClick={() => (closeMenu(), copyAllCodes())}>
-            Sao chép mã tất cả dòng ({props.total.toLocaleString("vi-VN")})
-          </MenuItem>
-          {selectedIds.length > 0 && (
-            <>
-              <hr className="my-1" />
-              <MenuItem onClick={() => (closeMenu(), clearSelection())}>Bỏ chọn tất cả</MenuItem>
-            </>
-          )}
-        </div>
-      )}
+      <CopyBox
+        state={box}
+        onClose={closeBox}
+        columns={copyCols}
+        selected={pickedRows}
+        billOf={(o) => o.billCode}
+        trackingOf={(o) => o.trackingNumber}
+        onCopy={copy}
+        onClear={clearSelection}
+      />
       {toast && (
         <div className="fixed right-4 bottom-4 z-50 max-w-md">
           <Alert tone={toast.tone}>{toast.text}</Alert>
@@ -480,14 +458,6 @@ export function OrdersView(props: {
         {packagesOf && <PackagesForm key={packagesOf.id} orderId={packagesOf.id} onDone={() => setPackagesOf(null)} />}
       </Dialog>
     </>
-  );
-}
-
-function MenuItem({ children, onClick, disabled }: { children: React.ReactNode; onClick: () => void; disabled?: boolean }) {
-  return (
-    <button type="button" role="menuitem" disabled={disabled} onClick={onClick} className="block w-full rounded-md px-3 py-1.5 text-left hover:bg-accent disabled:pointer-events-none disabled:opacity-40">
-      {children}
-    </button>
   );
 }
 

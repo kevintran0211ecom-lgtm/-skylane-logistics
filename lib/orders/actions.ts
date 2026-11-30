@@ -14,8 +14,7 @@ import { and, eq } from "drizzle-orm";
 import { repriceMessage, repriceOrders, type RepriceReport } from "./reprice";
 import { parseOrderEdit } from "./edit";
 import { applyOrderEdit, OrderEditError } from "./edit-service";
-import { getOrderDetail, listOrderCodes, type OrderDetail } from "./queries";
-import type { OrderListFilter } from "./filters";
+import { getOrderDetail, type OrderDetail } from "./queries";
 
 const textArray = (items: string[]): SQL =>
   items.length ? sql`ARRAY[${sql.join(items.map((i) => sql`${i}`), sql`, `)}]::text[]` : sql`'{}'::text[]`;
@@ -163,13 +162,4 @@ export async function updateOrderAction(_p: ActionState<RepriceReport>, fd: Form
     if (e instanceof OrderEditError) return { ok: false, error: e.message };
     return { ok: false, error: dbErrorMessage(e, "Không lưu được vận đơn.") };
   }
-}
-
-/** Mã vận đơn của tất cả đơn theo bộ lọc hiện tại (menu Sao chép → Tất cả dòng) */
-export async function listOrderCodesAction(filter: Partial<OrderListFilter>): Promise<{ ok: true; codes: string[]; truncated: boolean } | { ok: false; error: string }> {
-  const g = await guard("orders.view");
-  if (!g.ok) return g;
-  const LIMIT = 20_000;
-  const rows = await listOrderCodes({ ...filter, saleUserId: g.user.saleScope }, LIMIT + 1);
-  return { ok: true, codes: rows.slice(0, LIMIT).map((r) => r.billCode), truncated: rows.length > LIMIT };
 }

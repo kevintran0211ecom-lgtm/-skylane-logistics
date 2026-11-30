@@ -2,10 +2,10 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { eq, sql } from "drizzle-orm";
-import { db } from "@/lib/db";
+import { db, registerActorResolver } from "@/lib/db";
 import { appUsers, customerAccounts } from "@/drizzle/schema";
 import { supabaseServer } from "@/lib/supabase/server";
-import { can, isScopedToOwnCustomers, type Permission, type Role } from "./permissions";
+import { can, isScopedToOwnCustomers, ROLE_LABEL, type Permission, type Role } from "./permissions";
 
 export interface SessionUser {
   id: string;
@@ -26,11 +26,17 @@ export class ForbiddenError extends Error {
  * Người dùng hiện tại = tài khoản Supabase Auth + hồ sơ app_users (vai trò).
  * Khởi tạo: nếu bảng app_users còn trống, người đăng nhập đầu tiên được cấp ADMIN.
  */
-export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+/** Tài khoản Supabase Auth của request hiện tại (1 lần gọi / request) */
+export const getAuthUser = cache(async () => {
   const supabase = await supabaseServer();
   const {
     data: { user },
   } = await supabase.auth.getUser();
+  return user;
+});
+
+export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
+  const user = await getAuthUser();
   if (!user?.email) return null;
 
   let [profile] = await db.select().from(appUsers).where(eq(appUsers.id, user.id));
@@ -66,9 +72,8 @@ export async function requirePage(permission?: Permission): Promise<SessionUser>
   const user = await getSessionUser();
   if (!user) {
     // Khách hàng đăng nhập nhầm vào hệ thống nội bộ → về cổng khách hàng
-    const supabase = await supabaseServer();
-    const { data } = await supabase.auth.getUser();
-    if (data.user && (await isCustomerAccount(data.user.id))) redirect("/portal");
+    const authUser = await getAuthUser();
+    if (authUser && (await isCustomerAccount(authUser.id))) redirect("/portal");
     redirect("/khong-co-quyen?reason=account");
   }
   if (permission && !can(user.role, permission)) redirect("/khong-co-quyen");
@@ -91,3 +96,20 @@ export async function guard(permission: Permission): Promise<{ ok: true; user: S
     return { ok: false, error: e instanceof Error ? e.message : "Không có quyền." };
   }
 }
+
+// =============================================================================
+// Người thao tác cho Nhật ký (trigger audit_row): nhân viên → tên + vai trò;
+// tài khoản cổng khách hàng → email + "Khách hàng"; không đăng nhập → null ("Hệ thống").
+// =============================================================================
+export const getActor = cache(async (): Promise<{ id: string | null; name: string; role: string } | null> => {
+  const staff = await getSessionUser();
+  if (staff) return { id: staff.id, name: staff.fullName || staff.email, role: ROLE_LABEL[staff.role] };
+  const user = await getAuthUser();
+  if (!user) return null;
+  const [acc] = await db
+    .select({ email: customerAccounts.email, customerCode: customerAccounts.customerCode })
+    .from(customerAccounts)
+    .where(eq(customerAccounts.id, user.id));
+  return acc ? { id: null, name: `${acc.email} (${acc.customerCode})`, role: "Khách hàng" } : null;
+});
+registerActorResolver(getActor);

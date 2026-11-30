@@ -5,8 +5,7 @@ import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { customerAccounts, customers } from "@/drizzle/schema";
-import { supabaseServer } from "@/lib/supabase/server";
-import { getSessionUser } from "@/lib/auth/session";
+import { getAuthUser, getSessionUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 
 /** Cookie nhân viên dùng để "Xem như khách" (chỉ xem) */
@@ -30,10 +29,7 @@ export interface PortalSession {
  *  2. Nhân viên có quyền portal.viewAs + cookie skl_view_as = mã khách (Sale: chỉ khách mình).
  */
 export const getPortalSession = cache(async (): Promise<PortalSession | null> => {
-  const supabase = await supabaseServer();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const user = await getAuthUser();
   if (!user) return null;
 
   const [acc] = await db

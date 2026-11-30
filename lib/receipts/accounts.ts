@@ -20,12 +20,14 @@ export async function addReceiveAccount(raw: string): Promise<{ name: string; ex
   const name = normalizeAccountName(raw);
   if (!name) throw new ReceiptError("Nhập tên tài khoản nhận.");
   if (name.length > 80) throw new ReceiptError("Tên tài khoản nhận tối đa 80 ký tự.");
-  const [found] = await db
-    .update(receiveAccounts)
-    .set({ isActive: true })
-    .where(sql`lower(btrim(${receiveAccounts.name})) = lower(${name})`)
-    .returning({ name: receiveAccounts.name });
-  if (found) return { name: found.name, existed: true };
-  await db.insert(receiveAccounts).values({ name }).onConflictDoNothing();
-  return { name, existed: false };
+  return db.transaction(async (tx) => {
+    const [found] = await tx
+      .update(receiveAccounts)
+      .set({ isActive: true })
+      .where(sql`lower(btrim(${receiveAccounts.name})) = lower(${name})`)
+      .returning({ name: receiveAccounts.name });
+    if (found) return { name: found.name, existed: true };
+    await tx.insert(receiveAccounts).values({ name }).onConflictDoNothing();
+    return { name, existed: false };
+  });
 }

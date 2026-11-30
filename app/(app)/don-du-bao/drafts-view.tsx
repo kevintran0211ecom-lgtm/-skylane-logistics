@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useCallback, useEffect, useMemo, useState } from "react";
 import type { ColumnDef, RowSelectionState } from "@tanstack/react-table";
-import { CheckCheck, FilePlus2, Link2, RefreshCw, RotateCcw, Search, Upload, X, XCircle } from "lucide-react";
+import { CheckCheck, ChevronDown, Copy, FilePlus2, Link2, RefreshCw, RotateCcw, Search, Upload, X, XCircle } from "lucide-react";
 import { TemplateLinkForm } from "./template-link-form";
 import { DataTable } from "@/components/data-table";
+import { boxAt, colFromEvent, CopyBox, type CopyBoxState } from "@/components/copy-box";
+import type { CopyColumns } from "@/lib/copy-box";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, Input, NativeSelect, Textarea } from "@/components/ui/form";
@@ -49,16 +51,54 @@ export function DraftsView(props: {
   const [restoreState, restoreAction, restoring] = useActionState(restoreDraftsAction, null);
   const [rejectState, rejectAction, rejecting] = useActionState(rejectDraftsAction, null);
   const ids = Object.keys(selected).filter((k) => selected[k]);
+  // Dữ liệu các dòng đã chọn (giữ qua các trang) để sao chép
+  const [picked, setPicked] = useState<Record<string, DraftRow>>({});
+  const onSelect = (s: RowSelectionState) => {
+    setPicked((prev) => {
+      const next: Record<string, DraftRow> = {};
+      for (const k of Object.keys(s)) if (s[k]) next[k] = props.rows.find((r) => String(r.id) === k) ?? prev[k];
+      return next;
+    });
+    setSelected(s);
+  };
+  const pickedRows = ids.map((k) => picked[k]).filter(Boolean);
+  const [box, setBox] = useState<CopyBoxState<DraftRow> | null>(null);
+  const [copied, setCopied] = useState<{ tone: "success" | "danger"; text: string } | null>(null);
+  const closeBox = useCallback(() => setBox(null), []);
+  const copy = async (text: string, what: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied({ tone: "success", text: `Đã sao chép ${what}.` });
+    } catch {
+      setCopied({ tone: "danger", text: "Trình duyệt chặn sao chép — hãy cho phép quyền clipboard." });
+    }
+  };
+  const copyCols = useMemo<CopyColumns<DraftRow>>(
+    () => ({
+      bill: { label: "Mã vận đơn", get: (d) => d.billCode },
+      tracking: { label: "Tracking", get: (d) => d.data.trackingNumber },
+      customer: { label: "Mã KH", get: (d) => d.customerCode },
+      route: { label: "Tuyến", get: (d) => d.data.routeCode },
+      iso2: { label: "Điểm đến", get: (d) => d.data.destinationIso2 },
+      receiver: { label: "Người nhận", get: (d) => d.data.receiverName },
+      pkgs: { label: "Số kiện", get: (d) => d.data.packages.length },
+      actual: { label: "Cân thực", get: (d) => formatKg(d.data.packages.reduce((t, p) => t + Number(p.actualWeight), 0).toFixed(3)) },
+      source: { label: "Nguồn", get: (d) => SOURCE_TEXT[d.source] },
+      created: { label: "Phát sinh", get: (d) => dt(d.data.createdAt ?? d.createdAt) },
+      decided: { label: props.status === "DA_LOAI" ? "Đã loại lúc" : "Xác nhận lúc", get: (d) => dt(d.decidedAt) },
+    }),
+    [props.status],
+  );
   const pending = props.status === "CHO_XAC_NHAN";
   const canSelect = props.canManage && props.status !== "DA_XAC_NHAN";
 
-  useEffect(() => setSelected({}), [props.status, props.q, props.customerCode]);
+  useEffect(() => onSelect({}), [props.status, props.q, props.customerCode]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (confirmState?.ok || restoreState?.ok) setSelected({});
-  }, [confirmState, restoreState]);
+    if (confirmState?.ok || restoreState?.ok) onSelect({});
+  }, [confirmState, restoreState]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (rejectState?.ok) {
-      setSelected({});
+      onSelect({});
       setDialog(null);
     }
   }, [rejectState]);
@@ -74,7 +114,7 @@ export function DraftsView(props: {
   const columns = useMemo<ColumnDef<DraftRow, unknown>[]>(
     () => [
       {
-        header: "Mã vận đơn",
+        id: "bill", header: "Mã vận đơn",
         meta: { width: 140 },
         cell: ({ row: { original: d } }) => (
           <div className="min-w-28">
@@ -84,7 +124,7 @@ export function DraftsView(props: {
         ),
       },
       {
-        header: "Khách hàng",
+        id: "customer", header: "Khách hàng",
         cell: ({ row: { original: d } }) => (
           <div>
             <span className="font-medium">{d.customerCode}</span>
@@ -93,7 +133,7 @@ export function DraftsView(props: {
         ),
       },
       {
-        header: "Tuyến",
+        id: "route", header: "Tuyến",
         cell: ({ row: { original: d } }) => (
           <span className="whitespace-nowrap">
             {d.data.routeCode}
@@ -103,9 +143,9 @@ export function DraftsView(props: {
           </span>
         ),
       },
-      { header: "Đến", cell: ({ row: { original: d } }) => d.data.destinationIso2 },
+      { id: "iso2", header: "Đến", cell: ({ row: { original: d } }) => d.data.destinationIso2 },
       {
-        header: "Người nhận",
+        id: "receiver", header: "Người nhận",
         cell: ({ row: { original: d } }) => (
           <div className="max-w-48">
             <span className="block truncate">{d.data.receiverName ?? "–"}</span>
@@ -113,16 +153,16 @@ export function DraftsView(props: {
           </div>
         ),
       },
-      { header: "Kiện", cell: ({ row: { original: d } }) => <span className="tabular-nums">{d.data.packages.length}</span> },
+      { id: "pkgs", header: "Kiện", cell: ({ row: { original: d } }) => <span className="tabular-nums">{d.data.packages.length}</span> },
       {
-        header: "Cân thực",
+        id: "actual", header: "Cân thực",
         cell: ({ row: { original: d } }) => {
           const kg = d.data.packages.reduce((t, p) => t + Number(p.actualWeight), 0);
           return <span className="tabular-nums">{kg ? formatKg(kg.toFixed(3)) : "–"}</span>;
         },
       },
       {
-        header: "Nguồn",
+        id: "source", header: "Nguồn",
         cell: ({ row: { original: d } }) => (
           <span title={d.sourceLabel ?? undefined}>
             <Badge tone={SOURCE_TONE[d.source]}>{SOURCE_TEXT[d.source]}</Badge>
@@ -130,14 +170,14 @@ export function DraftsView(props: {
         ),
       },
       {
-        header: "Phát sinh",
+        id: "created", header: "Phát sinh",
         cell: ({ row: { original: d } }) => <span className="whitespace-nowrap tabular-nums">{dt(d.data.createdAt ?? d.createdAt)}</span>,
       },
       ...(props.status === "CHO_XAC_NHAN"
         ? []
         : ([
             {
-              header: props.status === "DA_LOAI" ? "Đã loại lúc" : "Xác nhận lúc",
+              id: "decided", header: props.status === "DA_LOAI" ? "Đã loại lúc" : "Xác nhận lúc",
               cell: ({ row: { original: d } }) => (
                 <div className="whitespace-nowrap tabular-nums">
                   {dt(d.decidedAt)}
@@ -185,29 +225,42 @@ export function DraftsView(props: {
             <Search /> Tìm
           </Button>
         </form>
-        {props.canManage && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setDialog("template")}>
-              <Link2 /> Mẫu nhập đơn cho khách
-            </Button>
-            <Button variant="outline" onClick={() => setDialog("sheet")}>
-              <RefreshCw /> Đồng bộ Google Sheet
-            </Button>
-            <Button variant="outline" onClick={() => setDialog("file")}>
-              <Upload /> Import Excel
-            </Button>
-            <Button onClick={() => setDialog("create")}>
-              <FilePlus2 /> Nhập tay
-            </Button>
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            title="Hoặc nhấp chuột phải vào một ô"
+            onClick={(e) => {
+              e.stopPropagation();
+              const r = e.currentTarget.getBoundingClientRect();
+              setBox(boxAt<DraftRow>(r.left, r.bottom + 4, null, "bill"));
+            }}
+          >
+            <Copy /> Sao chép <ChevronDown />
+          </Button>
+          {props.canManage && (
+            <>
+              <Button variant="outline" onClick={() => setDialog("template")}>
+                <Link2 /> Mẫu nhập đơn cho khách
+              </Button>
+              <Button variant="outline" onClick={() => setDialog("sheet")}>
+                <RefreshCw /> Đồng bộ Google Sheet
+              </Button>
+              <Button variant="outline" onClick={() => setDialog("file")}>
+                <Upload /> Import Excel
+              </Button>
+              <Button onClick={() => setDialog("create")}>
+                <FilePlus2 /> Nhập tay
+              </Button>
+            </>
+          )}
+        </div>
       </div>
 
       {canSelect && ids.length > 0 && (
         <div className="sticky top-0 z-10 mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-card px-3 py-2 shadow-sm">
           <span className="flex items-center gap-1 text-sm">
             Đã chọn <b className="tabular-nums">{ids.length}</b> đơn
-            <Button variant="ghost" size="icon" onClick={() => setSelected({})} aria-label="Bỏ chọn">
+            <Button variant="ghost" size="icon" onClick={() => onSelect({})} aria-label="Bỏ chọn">
               <X />
             </Button>
           </span>
@@ -235,6 +288,11 @@ export function DraftsView(props: {
           </div>
         </div>
       )}
+      {copied && (
+        <Alert tone={copied.tone} className="mb-3">
+          {copied.text}
+        </Alert>
+      )}
       {flash && <Alert tone={flash.ok ? "success" : "danger"} className="mb-3">{flash.ok ? flash.message : flash.error}</Alert>}
       {confirmState?.ok && confirmState.data && confirmState.data.reprice.failed.length > 0 && (
         <Alert tone="warning" className="mb-3" title="Đã chuyển sang Vận đơn nhưng chưa tra được giá (kiểm tra bảng giá):">
@@ -256,7 +314,22 @@ export function DraftsView(props: {
         pageSize={props.pageSize}
         empty={pending ? "Không có đơn chờ xác nhận." : "Không có đơn."}
         freeze={1}
-        selection={canSelect ? { getRowId: (r) => String(r.id), selected, onChange: setSelected } : undefined}
+        selection={canSelect ? { getRowId: (r) => String(r.id), selected, onChange: onSelect } : undefined}
+        onRowContextMenu={(row, e) => {
+          e.preventDefault();
+          setBox(boxAt(e.clientX, e.clientY, row, colFromEvent(e)));
+        }}
+      />
+      <p className="mt-2 text-xs text-muted-foreground">Nhấp chuột phải vào một ô để sao chép giá trị cột đó (dòng này / các dòng đã chọn / mã đơn &amp; tracking).</p>
+      <CopyBox
+        state={box}
+        onClose={closeBox}
+        columns={copyCols}
+        selected={pickedRows}
+        billOf={(d) => d.billCode}
+        trackingOf={(d) => d.data.trackingNumber ?? null}
+        onCopy={copy}
+        onClear={() => onSelect({})}
       />
 
       <Dialog open={dialog === "create"} onOpenChange={(o) => !o && setDialog(null)} title="Nhập tay đơn nội bộ" className="max-w-3xl">

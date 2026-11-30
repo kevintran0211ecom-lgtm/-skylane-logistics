@@ -32,7 +32,7 @@ export const weightCalcMode = pgEnum("weight_calc_mode", ["ACTUAL_ONLY", "MAX_AC
 export const priceKind = pgEnum("price_kind", ["COST", "SELL"]);
 export const pricingStatus = pgEnum("pricing_status", ["DRAFT", "ACTIVE", "ARCHIVED"]);
 export const pricingMode = pgEnum("pricing_mode", ["MA_TRAN", "THEO_KG", "MA_TRAN+THEO_KG"]);
-export const userRole = pgEnum("user_role", ["ADMIN", "KE_TOAN", "SALE", "KHO"]);
+export const userRole = pgEnum("user_role", ["ADMIN", "KE_TOAN", "SALE", "KHO", "CSKH"]);
 export const syncSourceType = pgEnum("sync_source_type", ["NONE", "GOOGLE_SHEET", "API"]);
 
 // --- Danh mục ----------------------------------------------------------------
@@ -379,4 +379,22 @@ export const orderDrafts = pgTable("order_drafts", {
   updatedAt: ts("updated_at").notNull().defaultNow(),
   decidedBy: uuid("decided_by").references(() => appUsers.id, { onDelete: "set null" }),
   decidedAt: ts("decided_at"),
+});
+
+// --- Nhật ký thao tác (ghi bởi trigger audit_row — sql/migrations/011) ------
+export const auditLogs = pgTable("audit_logs", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  /** Tên bảng dữ liệu (orders, customers…) hoặc 'auth' cho đăng nhập / đăng xuất */
+  entityType: text("entity_type").notNull(),
+  entityId: text("entity_id").notNull(),
+  /** Mã định danh dễ đọc: mã vận đơn, mã KH, số bảng kê, email… */
+  entityKey: text("entity_key"),
+  /** Lệnh: Thêm | Sửa | Xóa | Đăng nhập | Đăng xuất */
+  action: text("action").notNull(),
+  /** {cột: [cũ, mới]} */
+  changes: jsonb("changes").$type<Record<string, [unknown, unknown]>>().notNull().default({}),
+  actorId: uuid("actor_id").references(() => appUsers.id, { onDelete: "set null" }),
+  actorName: text("actor_name"),
+  actorRole: text("actor_role"),
+  createdAt: ts("created_at").notNull().defaultNow(),
 });

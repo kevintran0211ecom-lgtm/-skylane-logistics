@@ -44,7 +44,7 @@ export async function createCustomerAccount(_p: ActionState, fd: FormData): Prom
       body: { email, password: DEFAULT_PASSWORD, email_confirm: true, user_metadata: { customer_code: customerCode, portal: true } },
     });
     try {
-      await db.insert(customerAccounts).values({ id: created.id!, customerCode, email, createdBy: g.user.id });
+      await db.transaction((tx) => tx.insert(customerAccounts).values({ id: created.id!, customerCode, email, createdBy: g.user.id }));
     } catch (e) {
       await authAdmin(`users/${created.id}`, { method: "DELETE" }).catch(() => undefined);
       throw e;
@@ -75,13 +75,13 @@ export async function updateCustomerAccount(_p: ActionState, fd: FormData): Prom
   try {
     if (op === "reset") {
       await authAdmin(`users/${id}`, { method: "PUT", body: { password: DEFAULT_PASSWORD } });
-      await db.update(customerAccounts).set({ mustChangePassword: true }).where(eq(customerAccounts.id, id));
+      await db.transaction((tx) => tx.update(customerAccounts).set({ mustChangePassword: true }).where(eq(customerAccounts.id, id)));
     } else if (op === "lock" || op === "unlock") {
       await authAdmin(`users/${id}`, { method: "PUT", body: { ban_duration: op === "lock" ? "876000h" : "none" } });
-      await db.update(customerAccounts).set({ isActive: op === "unlock" }).where(eq(customerAccounts.id, id));
+      await db.transaction((tx) => tx.update(customerAccounts).set({ isActive: op === "unlock" }).where(eq(customerAccounts.id, id)));
     } else if (op === "email") {
       await authAdmin(`users/${id}`, { method: "PUT", body: { email: newEmail, email_confirm: true } });
-      await db.update(customerAccounts).set({ email: newEmail }).where(eq(customerAccounts.id, id));
+      await db.transaction((tx) => tx.update(customerAccounts).set({ email: newEmail }).where(eq(customerAccounts.id, id)));
     } else return { ok: false, error: "Thao tác không hợp lệ." };
   } catch (e) {
     return { ok: false, error: errMsg(e) };

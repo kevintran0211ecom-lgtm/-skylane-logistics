@@ -1,6 +1,7 @@
 "use server";
 /** Server actions — CỔNG KHÁCH HÀNG */
 import { revalidatePath } from "next/cache";
+import { logAuthEvent } from "@/lib/audit/log";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
@@ -47,6 +48,7 @@ export async function portalSignIn(_p: ActionState, fd: FormData): Promise<Actio
     };
   }
   await db.update(customerAccounts).set({ lastLoginAt: new Date().toISOString() }).where(eq(customerAccounts.id, data.user.id));
+  await logAuthEvent(data.user.id, "Đăng nhập");
   redirect(acc.mustChange ? "/portal/doi-mat-khau" : "/portal");
 }
 
@@ -57,6 +59,8 @@ export async function portalSignOut() {
     store.delete(VIEW_AS_COOKIE);
     redirect("/khach-hang");
   }
+  const s = await getPortalSession();
+  if (s?.accountId) await logAuthEvent(s.accountId, "Đăng xuất");
   const supabase = await supabaseServer();
   await supabase.auth.signOut();
   redirect("/portal/dang-nhap");
@@ -74,7 +78,7 @@ export async function changePortalPassword(_p: ActionState, fd: FormData): Promi
   if (check.error) return { ok: false, error: "Mật khẩu hiện tại không đúng.", fieldErrors: { current: "Mật khẩu hiện tại không đúng" } };
   const { error } = await supabase.auth.updateUser({ password: next });
   if (error) return { ok: false, error: `Không đổi được mật khẩu: ${error.message}` };
-  await db.update(customerAccounts).set({ mustChangePassword: false }).where(eq(customerAccounts.id, s.accountId));
+  await db.transaction((tx) => tx.update(customerAccounts).set({ mustChangePassword: false }).where(eq(customerAccounts.id, s.accountId!)));
   if (s.mustChangePassword) redirect("/portal");
   return { ok: true, message: "Đã đổi mật khẩu." };
 }

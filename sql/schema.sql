@@ -37,7 +37,7 @@ CREATE TYPE price_kind        AS ENUM ('COST', 'SELL');
 CREATE TYPE pricing_status    AS ENUM ('DRAFT', 'ACTIVE', 'ARCHIVED');
 -- MA_TRAN: chỉ ma trận | THEO_KG: chỉ đơn giá/kg | MA_TRAN+THEO_KG: ≤20kg ma trận, >20kg theo kg
 CREATE TYPE pricing_mode      AS ENUM ('MA_TRAN', 'THEO_KG', 'MA_TRAN+THEO_KG');
-CREATE TYPE user_role         AS ENUM ('ADMIN', 'KE_TOAN', 'SALE', 'KHO');
+CREATE TYPE user_role         AS ENUM ('ADMIN', 'KE_TOAN', 'SALE', 'KHO', 'CSKH');
 CREATE TYPE sync_source_type  AS ENUM ('NONE', 'GOOGLE_SHEET', 'API');
 CREATE TYPE order_source      AS ENUM ('MANUAL', 'IMPORT', 'SYNC');
 CREATE TYPE doc_status        AS ENUM ('ACTIVE', 'CANCELLED');
@@ -607,8 +607,12 @@ CREATE TABLE audit_logs (
   action       TEXT NOT NULL,                     -- 'UNLOCK_PRICE' | 'OVERRIDE' | 'BULK_EDIT' | 'CANCEL' ...
   changes      JSONB NOT NULL DEFAULT '{}'::jsonb, -- {field: [old, new]}
   actor_id     UUID REFERENCES app_users(id) ON DELETE SET NULL,
-  created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  entity_key   TEXT,                              -- mã định danh dễ đọc (mã vận đơn, mã KH…) — 011
+  actor_name   TEXT,                              -- 011
+  actor_role   TEXT                               -- 011
 );
+-- Trigger ghi tự động: xem sql/migrations/011_audit_trigger.sql
 CREATE INDEX ix_audit_entity ON audit_logs (entity_type, entity_id, created_at DESC);
 CREATE INDEX ix_audit_actor  ON audit_logs (actor_id, created_at DESC);
 
