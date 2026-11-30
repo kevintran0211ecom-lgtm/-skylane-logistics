@@ -331,7 +331,11 @@ function createStatement(S, customer, ids, from, to, day = today()) {
 
 const debtOf = (total, paid) => (paid <= 0 ? "xuất bảng kê" : paid >= total ? "Đã thanh toán" : "Thanh toán 1 phần");
 
-function saveReceipt(S, { customer, amount, allocs, bankRef = "", payer = "", note = "", account = RF.DEFAULT_RECEIVED_ACCOUNT, proofs = [], day = today() }) {
+/** Giờ VN dạng ô datetime-local ("YYYY-MM-DDTHH:mm") ↔ ISO +07:00 — thời gian nhận tiền trên phiếu thu */
+const nowLocalVn = () => new Date(Date.now() + 7 * 3600e3).toISOString().slice(0, 16);
+const isoToLocalVn = (iso) => (iso ? new Date(new Date(iso).getTime() + 7 * 3600e3).toISOString().slice(0, 16) : nowLocalVn());
+const localVnToIso = (v) => (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(v || "") ? `${v}:00+07:00` : null);
+function saveReceipt(S, { customer, amount, allocs, bankRef = "", payer = "", note = "", account = RF.DEFAULT_RECEIVED_ACCOUNT, proofs = [], day = today(), receivedAt = null }) {
   const amt = Number(amount);
   const total = allocs.reduce((t, a) => t + Number(a.amount), 0);
   if (!(amt > 0)) throw new Error("Số tiền nhận phải lớn hơn 0.");
@@ -342,7 +346,7 @@ function saveReceipt(S, { customer, amount, allocs, bankRef = "", payer = "", no
     if (Number(a.amount) > st.total - st.paid) throw new Error(`Phân bổ cho ${st.no} vượt số còn nợ.`);
   }
   const no = nextNo(S, RF.RECEIPT_PREFIX, day, RF.formatReceiptNo);
-  const r = { id: S.seq++, no, customer, amount: amt, allocs: allocs.map((a) => ({ sid: a.sid, amount: Number(a.amount) })), bankRef, payer, note, account, proofs, status: "ACTIVE", receivedAt: `${day}T${new Date().toTimeString().slice(0, 5)}:00+07:00` };
+  const r = { id: S.seq++, no, customer, amount: amt, allocs: allocs.map((a) => ({ sid: a.sid, amount: Number(a.amount) })), bankRef, payer, note, account, proofs, status: "ACTIVE", receivedAt: receivedAt || `${day}T${new Date().toTimeString().slice(0, 5)}:00+07:00` };
   S.receipts.push(r);
   recalcPaid(S);
   return r;
@@ -1899,7 +1903,7 @@ function vReconcile() {
   const stat = (l, v, col, big) => `<div class="card p-3"><p class="text-xs muted">${l}</p><p class="mt-1 font-semibold num" style="text-align:left;font-size:${big ? 20 : 17}px;color:${col || "var(--ink)"}">${money(v)}</p></div>`;
   const left = !manage ? "" : `<form id="f-rc" class="card grid h-fit gap-3 p-4" onsubmit="return false">
     <div class="flex items-center justify-between"><h2 class="font-semibold">Thông tin phiếu thu</h2>${badge(preview, "info")}</div>
-    <label class="f"><span>Tài khoản nhận</span><input class="inp" name="account" value="${esc(RF.DEFAULT_RECEIVED_ACCOUNT)}"></label>
+    <div class="grid grid-cols-2 gap-2"><label class="f"><span>Tài khoản nhận</span><input class="inp" name="account" value="${esc(RF.DEFAULT_RECEIVED_ACCOUNT)}"></label><label class="f"><span>Thời gian nhận tiền (theo bill CK)</span><input class="inp" type="datetime-local" name="receivedAt" value="${nowLocalVn()}" max="${nowLocalVn()}"></label></div>
     <label class="f"><span>Số tiền nhận (VND) *</span><input class="inp" id="rc-amount" inputmode="numeric" autocomplete="off" style="height:44px;text-align:right;font-size:18px;font-weight:600" value="${esc(rc.amount)}" placeholder="3.000.000" data-c="rc-amount"></label>
     <p class="-mt-1 text-xs italic muted" id="rc-words">${rc.amount ? "Bằng chữ: " + esc(RF.vndToWords(RF.parseThousands(rc.amount))) : ""}</p>
     <div class="grid grid-cols-2 gap-2"><label class="f"><span>Mã giao dịch / nội dung CK</span><input class="inp" name="bankRef" placeholder="FT2633…"></label><label class="f"><span>Người chuyển</span><input class="inp" name="payer"></label></div>
@@ -1924,7 +1928,7 @@ function vReconcile() {
 /** Danh sách phiếu thu đã nhập — tách khỏi form nhập; tìm, lọc ngày, trạng thái */
 function receiptListHtml(mine, manage) {
   const f = ui.rc.lf, t = f.q.trim().toLowerCase();
-  const rows = mine.slice().reverse().filter((r) => (!f.status || (f.status === "CANCELLED" ? r.status === "CANCELLED" : r.status !== "CANCELLED")) && (!f.from || r.receivedAt.slice(0, 10) >= f.from) && (!f.to || r.receivedAt.slice(0, 10) <= f.to)
+  const rows = mine.slice().sort((a, b) => (a.receivedAt < b.receivedAt ? 1 : a.receivedAt > b.receivedAt ? -1 : b.id - a.id)).filter((r) => (!f.status || (f.status === "CANCELLED" ? r.status === "CANCELLED" : r.status !== "CANCELLED")) && (!f.from || r.receivedAt.slice(0, 10) >= f.from) && (!f.to || r.receivedAt.slice(0, 10) <= f.to)
     && (!t || [r.no, r.bankRef, r.payer, r.note, ...r.allocs.map((a) => S.statements.find((s) => s.id === a.sid)?.no)].some((x) => String(x || "").toLowerCase().includes(t))));
   const sum = rows.reduce((x, r) => x + r.amount, 0), over = rows.reduce((x, r) => x + (r.overpaid || 0), 0);
   return `<div class="mb-3 flex flex-wrap items-end gap-2"><input class="inp" style="width:320px" placeholder="Mã phiếu, mã giao dịch, người chuyển, mã bảng kê" value="${esc(f.q)}" data-c="rl-q"><input class="inp" type="date" style="width:150px" value="${f.from}" data-c="rl-from" aria-label="Từ ngày"><span class="muted pb-2">–</span><input class="inp" type="date" style="width:150px" value="${f.to}" data-c="rl-to" aria-label="Đến ngày"><select class="inp" style="width:160px" data-c="rl-status"><option value="ACTIVE" ${f.status === "ACTIVE" ? "selected" : ""}>Đang hiệu lực</option><option value="CANCELLED" ${f.status === "CANCELLED" ? "selected" : ""}>Đã hủy</option><option value="" ${!f.status ? "selected" : ""}>Tất cả</option></select></div>
@@ -2408,7 +2412,7 @@ const A = {
     const lines = [...r.allocs.map((a) => { const st = S.statements.find((s) => s.id === a.sid); return { sid: st.id, no: st.no, max: st.total - st.paid + Number(a.amount), v: a.amount }; }),
       ...openSts(r.customer).filter((st) => !r.allocs.some((a) => a.sid === st.id)).map((st) => ({ sid: st.id, no: st.no, max: st.total - st.paid, v: 0 }))];
     openDialog(`Sửa phiếu thu ${r.no}`, `<div class="grid gap-3" id="f-rce" data-id="${r.id}">
-      <div class="grid gap-3 sm:grid-cols-3"><label class="f"><span>Số tiền nhận (VND)</span><input class="inp" name="amount" data-c="fmt" value="${RF.formatThousands(String(r.amount))}" style="text-align:right;font-weight:600"></label><label class="f"><span>Mã giao dịch</span><input class="inp" name="bankRef" value="${esc(r.bankRef)}"></label><label class="f"><span>Người chuyển</span><input class="inp" name="payer" value="${esc(r.payer)}"></label></div>
+      <div class="grid gap-3 sm:grid-cols-3"><label class="f"><span>Số tiền nhận (VND)</span><input class="inp" name="amount" data-c="fmt" value="${RF.formatThousands(String(r.amount))}" style="text-align:right;font-weight:600"></label><label class="f"><span>Mã giao dịch</span><input class="inp" name="bankRef" value="${esc(r.bankRef)}"></label><label class="f"><span>Người chuyển</span><input class="inp" name="payer" value="${esc(r.payer)}"></label><label class="f"><span>Thời gian nhận tiền (theo bill CK)</span><input class="inp" type="datetime-local" name="receivedAt" value="${isoToLocalVn(r.receivedAt)}" max="${nowLocalVn()}"></label></div>
       ${allocTable(lines)}<div class="flex justify-end gap-2"><button class="btn o" data-a="close">Hủy bỏ</button><button class="btn" data-a="rc-edit-save">Lưu thay đổi</button></div></div>`, true);
   },
   "rc-edit-save": () => {
@@ -2417,8 +2421,11 @@ const A = {
     if (!(amount > 0)) return toast("Nhập số tiền nhận.", "bad");
     const bad = allocs.find((a) => a.amount > a.max); if (bad) return toast(`Phân bổ cho ${bad.no} vượt tối đa.`, "bad");
     if (allocs.reduce((t, a) => t + a.amount, 0) > amount) return toast("Tổng phân bổ vượt quá số tiền nhận.", "bad");
+    const receivedAt = localVnToIso($("[name=receivedAt]", box).value);
+    if (!receivedAt) return toast("Nhập thời gian nhận tiền.", "bad");
+    if (new Date(receivedAt) > new Date()) return toast("Thời gian nhận tiền không được ở tương lai.", "bad");
     const ids = [...r.allocs.map((a) => a.sid), ...allocs.map((a) => a.sid)];
-    Object.assign(r, { amount, bankRef: $("[name=bankRef]", box).value.trim(), payer: $("[name=payer]", box).value.trim(), allocs: allocs.map(({ sid, amount }) => ({ sid, amount })) });
+    Object.assign(r, { amount, receivedAt, bankRef: $("[name=bankRef]", box).value.trim(), payer: $("[name=payer]", box).value.trim(), allocs: allocs.map(({ sid, amount }) => ({ sid, amount })) });
     recalcPaid(S); save(); closeDialog(); ui.rc.done = `Đã sửa phiếu thu ${r.no}${r.overpaid ? `; Thu thừa ${money(r.overpaid)} đ` : ""}${ids.length ? ` (${statusList(ids)})` : ""}.`; render();
   },
   "credit-open": () => {
@@ -2458,7 +2465,10 @@ const A = {
     const rc = ui.rc, fd = new FormData($("#f-rc"));
     const allocs = Object.entries(rc.alloc).map(([sid, v]) => ({ sid: Number(sid), amount: RF.parseThousands(v) })).filter((a) => Number(a.amount) > 0);
     try {
-      const r = saveReceipt(S, { customer: rc.cust, amount: RF.parseThousands(rc.amount), allocs, bankRef: fd.get("bankRef"), payer: fd.get("payer"), account: fd.get("account"), proofs: rc.proofs });
+      const receivedAt = localVnToIso(String(fd.get("receivedAt") || ""));
+      if (!receivedAt) throw new Error("Nhập thời gian nhận tiền.");
+      if (new Date(receivedAt) > new Date()) throw new Error("Thời gian nhận tiền không được ở tương lai.");
+      const r = saveReceipt(S, { customer: rc.cust, amount: RF.parseThousands(rc.amount), allocs, bankRef: fd.get("bankRef"), payer: fd.get("payer"), account: fd.get("account"), proofs: rc.proofs, receivedAt });
       const sts = allocs.map((a) => S.statements.find((s) => s.id === a.sid)).map((s) => `${s.no} → ${s.debt}`).join("; ");
       ui.rc = { cust: rc.cust, amount: "", alloc: {}, manual: false, proofs: [], tab: rc.tab, lf: rc.lf, done: `Đã lưu phiếu thu ${r.no} (${money(r.amount)} đ). ${sts}${r.overpaid ? `. Ghi nhận Thu thừa ${money(r.overpaid)} đ.` : "."}` };
       save(); render();

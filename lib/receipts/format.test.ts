@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatReceiptNo, formatThousands, suggestAllocation, vndToWords, type OpenStatement } from "./format";
+import { formatReceiptNo, formatThousands, parseReceivedAt, suggestAllocation, vndToWords, type OpenStatement } from "./format";
 
 describe("Mã phiếu thu & số tiền", () => {
   it("SKLTHUddMMyyXXX", () => {
@@ -47,5 +47,18 @@ describe("Gợi ý khớp tiền", () => {
   it("chuyển dư → phân bổ hết, phần dư ghi Thu thừa", () => {
     expect(suggestAllocation(1500000, open)).toMatchObject({ mode: "FIFO", allocated: "1300000", overpaid: "200000" });
     expect(suggestAllocation(50000, [])).toMatchObject({ mode: "NONE", overpaid: "50000" });
+  });
+});
+
+describe("Thời gian nhận tiền (sửa theo bill chuyển khoản)", () => {
+  const now = new Date("2026-11-30T06:00:00Z"); // 13:00 giờ VN
+  it("giờ VN → ISO +07:00; để trống = null", () => {
+    expect(parseReceivedAt("2026-11-28T09:15", now)).toEqual({ ok: true, iso: "2026-11-28T09:15:00+07:00" });
+    expect(parseReceivedAt("  ", now)).toEqual({ ok: true, iso: null });
+  });
+  it("chặn sai định dạng và thời gian ở tương lai", () => {
+    expect(parseReceivedAt("28/11/2026", now).ok).toBe(false);
+    expect(parseReceivedAt("2026-11-30T14:00", now)).toEqual({ ok: false, error: "Thời gian nhận tiền không được ở tương lai." });
+    expect(parseReceivedAt("2026-11-30T12:59", now).ok).toBe(true);
   });
 });

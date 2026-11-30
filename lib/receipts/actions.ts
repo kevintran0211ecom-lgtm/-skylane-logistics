@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { dbErrorMessage } from "@/lib/db/errors";
 import type { ActionState } from "@/lib/action-state";
 import { deleteProofs, uploadProof } from "@/lib/storage";
-import { DEFAULT_RECEIVED_ACCOUNT, parseThousands } from "./format";
+import { DEFAULT_RECEIVED_ACCOUNT, parseReceivedAt, parseThousands } from "./format";
 import { applyCredit, cancelReceipt, ReceiptError, saveReceipt, todaySaigon, updateReceipt } from "./service";
 import { guard } from "@/lib/auth/session";
 
@@ -36,9 +36,9 @@ export async function saveReceiptAction(_p: ActionState<SaveReceiptResult>, fd: 
     return { ok: false, error: "Dữ liệu phân bổ không hợp lệ." };
   }
 
-  const receivedRaw = String(fd.get("receivedAt") ?? "").trim();
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(receivedRaw);
-  const receivedAt = m ? `${m[1]}T${m[2]}:00+07:00` : null;
+  const at = parseReceivedAt(String(fd.get("receivedAt") ?? ""));
+  if (!at.ok) return { ok: false, error: at.error, fieldErrors: { receivedAt: at.error } };
+  const receivedAt = at.iso;
   const method = (["CHUYEN_KHOAN", "TIEN_MAT", "KHAC"] as const).find((x) => x === fd.get("method")) ?? "CHUYEN_KHOAN";
 
   // Ảnh minh chứng (dán Ctrl+V hoặc chọn file) → Storage trước, DB sau; lỗi DB thì xóa ảnh đã tải
@@ -127,12 +127,12 @@ export async function updateReceiptAction(id: number, _p: ActionState, fd: FormD
   if (!amount || Number(amount) <= 0) return { ok: false, error: "Nhập số tiền nhận." };
   const allocations = readAllocations(fd);
   if (!allocations) return { ok: false, error: "Dữ liệu phân bổ không hợp lệ." };
-  const receivedRaw = String(fd.get("receivedAt") ?? "").trim();
-  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(receivedRaw);
+  const at = parseReceivedAt(String(fd.get("receivedAt") ?? ""));
+  if (!at.ok) return { ok: false, error: at.error };
   try {
     const r = await updateReceipt(id, {
       amount,
-      receivedAt: m ? `${m[1]}T${m[2]}:00+07:00` : null,
+      receivedAt: at.iso,
       method: (["CHUYEN_KHOAN", "TIEN_MAT", "KHAC"] as const).find((x) => x === fd.get("method")) ?? "CHUYEN_KHOAN",
       receivedAccount: String(fd.get("receivedAccount") ?? "").trim() || DEFAULT_RECEIVED_ACCOUNT,
       bankRef: String(fd.get("bankRef") ?? "").trim() || null,

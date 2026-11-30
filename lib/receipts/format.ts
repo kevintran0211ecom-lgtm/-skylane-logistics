@@ -156,3 +156,18 @@ export function suggestAllocation(amountInput: string | number, open: OpenStatem
     r.label += ` Bảng kê ${list[fifo.length - 1].statementNo} thanh toán 1 phần.`;
   return r;
 }
+
+/**
+ * Thời gian nhận tiền (ô datetime-local, giờ VN "YYYY-MM-DDTHH:mm") → ISO +07:00.
+ * Để trống → null (máy chủ ghi giờ hiện tại). Không cho ở tương lai (sửa đúng ngày trên bill chuyển khoản).
+ */
+export function parseReceivedAt(raw: string, now: Date = new Date()): { ok: true; iso: string | null } | { ok: false; error: string } {
+  const v = raw.trim();
+  if (!v) return { ok: true, iso: null };
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})$/.exec(v);
+  if (!m) return { ok: false, error: "Thời gian nhận tiền không hợp lệ." };
+  const iso = `${m[1]}T${m[2]}:00+07:00`;
+  if (Number.isNaN(Date.parse(iso))) return { ok: false, error: "Thời gian nhận tiền không hợp lệ." };
+  if (Date.parse(iso) > now.getTime() + 60_000) return { ok: false, error: "Thời gian nhận tiền không được ở tương lai." };
+  return { ok: true, iso };
+}

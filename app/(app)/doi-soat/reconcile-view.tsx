@@ -213,7 +213,7 @@ export function ReconcileView({
           {amountNum > 0 && <p className="text-xs italic text-muted-foreground">Bằng chữ: {vndToWords(amountNum)}</p>}
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Thời gian nhận" htmlFor="receivedAt">
+          <Field label="Thời gian nhận tiền (theo bill CK)" htmlFor="receivedAt">
             <Input id="receivedAt" name="receivedAt" type="datetime-local" defaultValue={nowLocal()} />
           </Field>
           <Field label="Hình thức" htmlFor="method">

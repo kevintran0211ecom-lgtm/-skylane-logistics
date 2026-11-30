@@ -122,7 +122,7 @@ export function EditReceiptForm({ receipt, open, onDone }: { receipt: Receipt; o
           <Input id="e-amount" name="amount" value={amount} onChange={(e) => setAmount(formatThousands(e.target.value))} inputMode="numeric" className="text-right font-semibold tabular-nums" />
           {total > 0 && <p className="text-xs italic text-muted-foreground">Bằng chữ: {vndToWords(total)}</p>}
         </Field>
-        <Field label="Thời gian nhận" htmlFor="e-receivedAt">
+        <Field label="Thời gian nhận tiền (theo bill CK)" htmlFor="e-receivedAt">
           <Input id="e-receivedAt" name="receivedAt" type="datetime-local" defaultValue={toLocal(receipt.receivedAt)} />
         </Field>
         <Field label="Hình thức" htmlFor="e-method">
