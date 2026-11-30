@@ -266,39 +266,72 @@ async function pTemplate() {
 const P_TABS = [["", "Tất cả vận đơn"], ...QR.PORTAL_TABS.map((t) => [t, QR.PORTAL_TAB_LABEL[t]])];
 function pRows() {
   const s = pS(), f = (ui.pq ||= { tab: "", q: "", from: "", to: "", page: 1 }), m = SL.searchMode(f.q);
-  f.sel ||= new Set();
+  f.sel ||= new Set(); f.size ||= 100; f.route ??= ""; f.iso2 ??= ""; f.sort ??= ""; f.dir ??= "desc";
   const hit = (bill, tracking) => m.kind === "none" || (m.kind === "codes" ? m.codes.includes(bill) || m.codes.includes((tracking || "").toUpperCase()) : `${bill} ${tracking || ""}`.toLowerCase().includes(m.term.toLowerCase()));
   const inDate = (d) => (!f.from || d >= f.from) && (!f.to || d <= f.to);
-  const orders = pOrders(s.code).filter((o) => hit(o.bill, o.tracking) && inDate(pd(o)));
-  const drafts = pDraftsOf(s.code).filter((d) => d.status !== "DA_XAC_NHAN" && hit(d.d.billCode, d.d.trackingNumber) && inDate(dayVi(d.at)));
+  const quick = (route, iso2) => (!f.route || route === f.route) && (!f.iso2 || iso2 === f.iso2);
+  const allOrders = pOrders(s.code), allDrafts = pDraftsOf(s.code).filter((d) => d.status !== "DA_XAC_NHAN");
+  const orders = allOrders.filter((o) => hit(o.bill, o.tracking) && inDate(pd(o)) && quick(o.route, o.iso2));
+  const drafts = allDrafts.filter((d) => hit(d.d.billCode, d.d.trackingNumber) && inDate(dayVi(d.at)) && quick(d.d.routeCode, d.d.destinationIso2));
   const counts = { "": orders.length };
   for (const o of orders) counts[o.status] = (counts[o.status] || 0) + 1;
   for (const d of drafts) counts[d.status] = (counts[d.status] || 0) + 1;
   const isDraft = f.tab === "CHO_XAC_NHAN" || f.tab === "DA_LOAI";
-  const list = isDraft
-    ? drafts.filter((d) => d.status === f.tab).sort((a, b) => (a.at < b.at ? 1 : -1))
-    : orders.filter((o) => !f.tab || o.status === f.tab).sort((a, b) => (pd(a) < pd(b) ? 1 : pd(a) > pd(b) ? -1 : b.id - a.id));
-  return { f, counts, isDraft, list };
+  const SORT = isDraft
+    ? { bill: (x) => x.d.billCode, route: (x) => x.d.routeCode, iso2: (x) => x.d.destinationIso2, date: (x) => x.at, receiver: (x) => fold(x.d.receiverName), goods: (x) => fold(x.d.goodsDescription), pkgs: (x) => x.d.packages.length, actual: (x) => x.d.packages.reduce((t, p) => t + Number(p.actualWeight || 0), 0) }
+    : { bill: (o) => o.bill, route: (o) => o.route, iso2: (o) => o.iso2, status: (o) => STATUSES.indexOf(o.status), date: (o) => pd(o), receiver: (o) => fold(o.receiver), goods: (o) => fold(o.goodsVi || o.goodsEn), pkgs: (o) => o.packages.length, actual: (o) => Number(o.actual), vol: (o) => Number(o.vol), billed: (o) => Number(o.billed), sell: (o) => Number(o.sell), debt: (o) => o.debt };
+  const key = SORT[f.sort], dir = f.dir === "asc" ? 1 : -1;
+  const base = isDraft ? drafts.filter((d) => d.status === f.tab) : orders.filter((o) => !f.tab || o.status === f.tab);
+  const list = base.sort(key
+    ? (a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * dir || b.id - a.id; }
+    : isDraft ? (a, b) => (a.at < b.at ? 1 : -1) : (a, b) => (pd(a) < pd(b) ? 1 : pd(a) > pd(b) ? -1 : b.id - a.id));
+  // Danh sách gợi ý cho ô lọc (lấy từ đơn của chính khách)
+  const routeOpts = [...new Set([...allOrders.map((o) => o.route), ...allDrafts.map((d) => d.d.routeCode)].filter(Boolean))].sort().map((r) => { const x = S.routes.find((y) => y.code === r); return [r, x ? `${r} · ${x.service}` : r]; });
+  const isoOpts = [...new Set([...allOrders.map((o) => o.iso2), ...allDrafts.map((d) => d.d.destinationIso2)].filter(Boolean))].sort().map((c) => [c, ISO_NAME[c] ? `${c} — ${ISO_NAME[c]}` : c]);
+  return { f, counts, isDraft, list, routeOpts, isoOpts, missing: m.kind === "codes" ? SL.missingCodes(m.codes, [...allOrders.flatMap((o) => [o.bill, o.tracking]), ...allDrafts.flatMap((d) => [d.d.billCode, d.d.trackingNumber])]) : [] };
 }
+/** Thanh phân trang (giống Vận đơn nội bộ): số dòng/trang + ô nhập số trang */
+const pPager = (f, pages, total) => `<span class="flex flex-wrap items-center gap-2 text-sm muted">
+  <label class="flex items-center gap-1">Hiển thị <select class="inp" data-pc="p-size" style="width:auto;height:30px;padding:0 6px">${PAGE_SIZES.map((n) => `<option value="${n}" ${f.size === n ? "selected" : ""}>${n}</option>`).join("")}</select> dòng/trang</label>
+  <span class="flex items-center gap-1"><button class="btn o sm" data-a="p-page" data-v="1" ${f.page <= 1 ? "disabled" : ""} title="Trang đầu">«</button><button class="btn o sm" data-a="p-page" data-v="${f.page - 1}" ${f.page <= 1 ? "disabled" : ""} title="Trang trước">‹</button>
+  Trang <input class="inp num" type="number" min="1" max="${pages}" value="${f.page}" data-pc="p-goto" aria-label="Số trang" style="width:64px;height:30px;padding:0 6px"> / ${pages}
+  <button class="btn o sm" data-a="p-page" data-v="${f.page + 1}" ${f.page >= pages ? "disabled" : ""} title="Trang sau">›</button><button class="btn o sm" data-a="p-page" data-v="${pages}" ${f.page >= pages ? "disabled" : ""} title="Trang cuối">»</button></span>
+  <span>${total ? `${((f.page - 1) * f.size + 1).toLocaleString("vi-VN")}–${Math.min(f.page * f.size, total).toLocaleString("vi-VN")} / ${total.toLocaleString("vi-VN")}` : ""}</span></span>`;
+const pTop = () => { const t = $("#p-tbl"); if (t) t.scrollTop = 0; };
+const P_TAB_TONE = { "": "all", "Chờ xác nhận": "warn", CHO_XAC_NHAN: "warn", DA_LOAI: "bad" };
 function vPOrders() {
-  const s = pS(), { f, counts, isDraft, list } = pRows(), PAGE = 50, pages = Math.max(1, Math.ceil(list.length / PAGE));
+  const s = pS(), { f, counts, isDraft, list, routeOpts, isoOpts, missing } = pRows(), PAGE = f.size, pages = Math.max(1, Math.ceil(list.length / PAGE));
   f.page = Math.min(f.page, pages);
   const page = list.slice((f.page - 1) * PAGE, f.page * PAGE);
-  const sum = isDraft ? null : { n: list.length, pcs: list.reduce((t, o) => t + o.packages.length, 0), billed: list.reduce((t, o) => t + Number(o.billed), 0), amt: list.reduce((t, o) => t + Number(o.sell), 0) };
+  const sumOf = (arr) => ({ n: arr.length, pcs: arr.reduce((t, o) => t + o.packages.length, 0), billed: arr.reduce((t, o) => t + Number(o.billed), 0), amt: arr.reduce((t, o) => t + Number(o.sell), 0) });
+  const sumLine = (label, x, strong) => `<div class="flex flex-wrap gap-x-4 ${strong ? "font-medium" : ""}"><b>${label}:</b><span>Số đơn <b class="num" style="color:var(--ink)">${x.n.toLocaleString("vi-VN")}</b></span><span>Số kiện <b class="num" style="color:var(--ink)">${x.pcs.toLocaleString("vi-VN")}</b></span><span>Tính phí <b class="num" style="color:var(--ink)">${kg(x.billed)} kg</b></span><span>Thành tiền <b class="num" style="color:var(--brand)">${money(x.amt)} đ</b></span></div>`;
+  const picked = isDraft ? [] : list.filter((o) => f.sel.has(`o:${o.id}`));
   const editable = (o) => !s.viewAs && QR.canCustomerEditOrder({ status: o.status, priceLocked: !!o.locked });
+  const th = (label, k, num, cls = "") => `<th class="${num ? "num" : ""} ${cls}"><button class="inline-flex items-center gap-1" data-a="p-sort" data-k="${k}" title="Bấm để sắp xếp" style="${f.sort === k ? "color:var(--ink)" : ""}">${label}<span style="opacity:${f.sort === k ? 1 : 0.35}">${f.sort === k ? (f.dir === "asc" ? "↑" : "↓") : "↕"}</span></button></th>`;
+  const tick = (k, label) => `<td class="fz fzc"><input type="checkbox" data-pc="p-sel" value="${k}" ${f.sel.has(k) ? "checked" : ""} aria-label="Chọn ${esc(label)}"></td>`;
+  const trOpen = (k) => `<tr data-pk="${k}" class="${f.sel.has(k) ? "sel" : ""}" style="cursor:context-menu;${f.sel.has(k) ? "background:var(--soft)" : ""}">`;
   const rowsHtml = isDraft
-    ? page.map((x) => { const d = x.d, w = d.packages.reduce((t, p) => t + Number(p.actualWeight || 0), 0), st = x.status === "CHO_XAC_NHAN" ? "Chờ xác nhận" : "Đã hủy / từ chối"; return `<tr data-pk="d:${x.id}" class="${f.sel.has(`d:${x.id}`) ? "sel" : ""}" style="cursor:context-menu;${f.sel.has(`d:${x.id}`) ? "background:var(--soft)" : ""}"><td class="fz fzc"><input type="checkbox" data-pc="p-sel" value="d:${x.id}" ${f.sel.has(`d:${x.id}`) ? "checked" : ""} aria-label="Chọn ${esc(d.billCode)}"></td><td class="fz fz2 fzl"><a href="#kh-van-don" data-a="p-open" data-k="draft" data-id="${x.id}" style="color:var(--accent);font-weight:600">${esc(d.billCode)}</a>${d.trackingNumber ? `<div class="text-xs muted">${esc(d.trackingNumber)}</div>` : ""}</td><td>${esc(d.routeCode)}</td><td>${d.destinationIso2}</td><td>${badge(st, P_TONE[st])}</td><td class="num">${dtVi(x.at)}</td><td class="truncate" style="max-width:160px">${esc(d.receiverName || "–")}</td><td class="num">${d.packages.length}</td><td class="num">${kg(w)}</td><td class="text-xs muted">${esc(x.reason || (x.status === "CHO_XAC_NHAN" && !s.viewAs ? "Sửa được" : ""))}</td></tr>`; }).join("")
-    : page.map((o) => `<tr data-pk="o:${o.id}" class="${f.sel.has(`o:${o.id}`) ? "sel" : ""}" style="cursor:context-menu;${f.sel.has(`o:${o.id}`) ? "background:var(--soft)" : ""}"><td class="fz fzc"><input type="checkbox" data-pc="p-sel" value="o:${o.id}" ${f.sel.has(`o:${o.id}`) ? "checked" : ""} aria-label="Chọn ${esc(o.bill)}"></td><td class="fz fz2 fzl"><a href="#kh-van-don" data-a="p-open" data-k="order" data-id="${o.id}" style="color:var(--accent);font-weight:600">${esc(o.bill)}</a>${o.tracking ? `<div class="text-xs muted">${esc(o.tracking)}</div>` : ""}</td><td>${esc(o.route)}</td><td>${o.iso2}</td><td>${badge(o.status, P_TONE[o.status])}</td><td class="num">${V.viDate(pd(o))}</td><td class="truncate" style="max-width:160px">${esc(o.receiver || "–")}</td><td class="num">${o.packages.length}</td><td class="num">${kg(o.actual)}</td><td class="num">${kg(o.vol)}</td><td class="num font-semibold">${kg(o.billed)}</td><td class="num font-semibold">${money(o.sell)}</td><td class="text-xs">${esc(o.debt)}</td><td>${editable(o) ? `<button class="btn g sm" data-a="p-open" data-k="order" data-id="${o.id}" title="Sửa đơn">✎</button>` : ""}</td></tr>`).join("");
-  return head("Vận đơn", "Theo dõi đơn đã gửi: chờ xác nhận, trạng thái vận chuyển, cân nặng và thành tiền. Sửa được đơn khi còn Chờ xác nhận hoặc Phát sinh.") + `
-  <div class="mb-3 flex flex-wrap gap-1 border-b line">${P_TABS.map(([t, l]) => `<button class="tab-btn px-3 py-1.5 text-sm" style="border-bottom:2px solid ${f.tab === t ? "var(--accent)" : "transparent"};color:${f.tab === t ? "var(--accent)" : "var(--muted)"};font-weight:${f.tab === t ? 600 : 400}" data-a="p-tab" data-v="${t}">${l} <span class="text-xs">(${counts[t] || 0})</span></button>`).join("")}</div>
-  <div class="mb-3 flex flex-wrap items-end gap-2"><label class="f"><span>Tìm mã vận đơn / tracking (nhiều mã: mỗi dòng 1 mã)</span><textarea class="inp" id="p-q" rows="1" style="width:280px;min-height:36px">${esc(f.q)}</textarea></label>
-    <label class="f"><span>${isDraft ? "Gửi đơn từ" : "Ngày gửi từ"}</span><input class="inp" type="date" id="p-from" value="${f.from}" style="width:160px"></label><label class="f"><span>đến</span><input class="inp" type="date" id="p-to" value="${f.to}" style="width:160px"></label>
-    <button class="btn o" data-a="p-filter">Lọc</button>${f.q || f.from || f.to ? `<button class="btn g" data-a="p-unfilter">✕ Bỏ lọc</button>` : ""}<span class="flex-1"></span>${f.sel.size ? `<span class="text-sm">Đã chọn <b>${f.sel.size}</b></span>` : ""}<button class="btn o" data-a="p-copy-menu" title="Hoặc bấm chuột (trái/phải) vào một dòng">⧉ Sao chép ▾</button>${isDraft ? "" : `<button class="btn o" data-a="p-export">⬇ Tải Excel</button>`}</div>
-  <div class="card scroll"><table class="t"><thead><tr><th class="fz fzc"><input type="checkbox" data-pc="p-sel-page" ${page.length && page.every((r) => f.sel.has(`${isDraft ? "d" : "o"}:${r.id}`)) ? "checked" : ""} aria-label="Chọn cả trang"></th><th class="fz fz2 fzl">Mã vận đơn</th><th>Tuyến</th><th>Điểm đến</th><th>Trạng thái</th><th>${isDraft ? "Ngày gửi đơn" : "Ngày gửi hàng"}</th><th>Người nhận</th><th class="num">Số kiện</th><th class="num">Cân thực</th>${isDraft ? `<th>${f.tab === "DA_LOAI" ? "Lý do" : ""}</th>` : `<th class="num">Quy đổi</th><th class="num">Tính phí</th><th class="num">Thành tiền</th><th>Công nợ</th><th></th>`}</tr></thead>
-  <tbody>${rowsHtml || `<tr><td colspan="14" class="py-8 text-center muted">${isDraft ? "Không có đơn." : "Chưa có vận đơn phù hợp."}</td></tr>`}</tbody></table></div>
-  ${sum && sum.n ? `<div class="card mt-2 p-3 text-sm" style="background:var(--soft)">Tổng ${sum.n} đơn · ${sum.pcs} kiện · ${kg(sum.billed)} kg tính phí · <b>${money(sum.amt)} đ</b></div>` : ""}
-  <p class="mt-2 text-xs muted">Mẹo: bấm chuột trái (hoặc phải) vào một dòng để mở hộp công cụ sao chép; tích ô đầu dòng để sao chép nhiều đơn cùng lúc rồi dán vào Excel.</p>
-  <div class="mt-3 flex items-center justify-end gap-2 text-sm muted"><button class="btn o sm" data-a="p-page" data-v="${f.page - 1}" ${f.page <= 1 ? "disabled" : ""}>‹</button>Trang ${f.page}/${pages}<button class="btn o sm" data-a="p-page" data-v="${f.page + 1}" ${f.page >= pages ? "disabled" : ""}>›</button></div>`;
+    ? page.map((x) => { const d = x.d, k = `d:${x.id}`, w = d.packages.reduce((t, p) => t + Number(p.actualWeight || 0), 0), st = x.status === "CHO_XAC_NHAN" ? "Chờ xác nhận" : "Đã hủy / từ chối"; return `${trOpen(k)}${tick(k, d.billCode)}<td class="fz fz2 fzl whitespace-nowrap"><a href="#kh-van-don" data-a="p-open" data-k="draft" data-id="${x.id}" style="color:var(--accent);font-weight:600">${esc(d.billCode)}</a>${d.trackingNumber ? ` <span class="text-xs muted">${esc(d.trackingNumber)}</span>` : ""}</td><td>${esc(d.routeCode)}</td><td>${d.destinationIso2}</td><td>${badge(st, P_TONE[st])}</td><td class="truncate" style="max-width:150px" title="${esc(d.receiverName)}">${esc(d.receiverName || "–")}</td><td class="truncate" style="max-width:150px" title="${esc(d.goodsDescription)}">${esc(d.goodsDescription || "–")}</td><td class="num">${dtVi(x.at)}</td><td class="num">${d.packages.length}</td><td class="num">${kg(w)}</td><td class="text-xs muted">${esc(x.reason || (x.status === "CHO_XAC_NHAN" && !s.viewAs ? "Sửa được" : ""))}</td></tr>`; }).join("")
+    : page.map((o) => { const k = `o:${o.id}`; return `${trOpen(k)}${tick(k, o.bill)}<td class="fz fz2 fzl whitespace-nowrap"><a href="#kh-van-don" data-a="p-open" data-k="order" data-id="${o.id}" style="color:var(--accent);font-weight:600">${esc(o.bill)}</a>${o.tracking ? ` <span class="text-xs muted">${esc(o.tracking)}</span>` : ""}</td><td>${esc(o.route)}</td><td>${o.iso2}</td><td>${badge(o.status, P_TONE[o.status])}</td><td class="truncate" style="max-width:150px" title="${esc(o.receiver)}">${esc(o.receiver || "–")}</td><td class="truncate" style="max-width:150px" title="${esc([o.goodsVi, o.goodsEn].filter(Boolean).join(" / "))}">${esc(o.goodsVi || o.goodsEn || "–")}</td><td class="num">${V.viDate(pd(o))}</td><td class="num">${o.packages.length}</td><td class="num">${kg(o.actual)}</td><td class="num">${kg(o.vol)}</td><td class="num font-semibold">${kg(o.billed)}</td><td class="num font-semibold">${money(o.sell)}</td><td>${badge(o.debt === "xuất bảng kê" ? "Chưa thanh toán" : o.debt, DEBT_TONE[o.debt])}</td><td>${editable(o) ? `<button class="btn g sm" data-a="p-open" data-k="order" data-id="${o.id}" title="Sửa đơn">✎</button>` : ""}</td></tr>`; }).join("");
+  const tabs = P_TABS.map(([t, l]) => `<button class="stab tn-${t === "" ? "all" : P_TAB_TONE[t] || STATUS_TONE[t] || "muted"} ${f.tab === t ? "on" : ""}" data-a="p-tab" data-v="${t}" aria-pressed="${f.tab === t}">${l} <span class="n">(${(counts[t] || 0).toLocaleString("vi-VN")})</span></button>`).join("");
+  const qset = (k) => (v) => { ui.pq[k] = v; ui.pq.page = 1; render(); };
+  const filtered = !!(f.q || f.from || f.to || f.route || f.iso2);
+  return `<h1 class="sr-only">Vận đơn</h1><div class="mb-2 flex flex-wrap items-end justify-between gap-x-2 border-b line"><div class="flex flex-wrap">${tabs}</div>
+  <div class="mb-1 ml-auto flex flex-wrap items-center gap-1.5">${f.sel.size ? `<span class="text-sm muted">Đã chọn <b style="color:var(--ink)">${f.sel.size}</b></span><button class="btn g sm" data-a="pc-clear">Bỏ chọn</button>` : ""}<button class="btn o sm" data-a="p-copy-menu" title="Hoặc bấm chuột (trái/phải) vào một dòng">⧉ Sao chép ▾</button>${isDraft ? "" : `<button class="btn o sm" data-a="p-export">⬇ Tải Excel</button>`}</div></div>
+  <div class="mb-2 flex flex-wrap items-start gap-2">
+    <textarea class="inp" id="p-q" rows="${Math.min(6, Math.max(1, f.q.split("\n").length))}" title="Mã vận đơn / tracking — dán nhiều mã, mỗi dòng 1 mã (Ctrl+Enter để tìm)" style="width:220px;height:auto;min-height:32px;padding:6px 8px;font-family:ui-monospace,monospace;font-size:12px;resize:vertical;line-height:1.35" placeholder="Mã vận đơn / tracking">${esc(f.q)}</textarea>
+    <input class="inp osel" type="date" id="p-from" value="${f.from}" style="width:130px" title="${isDraft ? "Gửi đơn từ ngày" : "Ngày gửi hàng từ"}" aria-label="Từ ngày"><input class="inp osel" type="date" id="p-to" value="${f.to}" style="width:130px" title="Đến ngày" aria-label="Đến ngày">
+    <button class="btn o sm" style="height:32px" data-a="p-filter">🔍 Tìm</button>
+    ${combo("p-route", "Tuyến", routeOpts, f.route, 180, qset("route"))}${combo("p-iso2", "Điểm đến", isoOpts, f.iso2, 140, qset("iso2"))}
+    ${filtered ? `<button class="btn g sm" style="height:32px" data-a="p-unfilter">✕ Xóa lọc</button>` : ""}
+  </div>
+  ${missing.length ? `<div class="card mb-2 px-3 py-2 text-sm" style="border-color:#d97706;color:#b45309">Không tìm thấy ${missing.length} mã: <span style="font-family:ui-monospace,monospace">${esc(missing.join(", "))}</span></div>` : ""}
+  <div class="card scroll otbl" id="p-tbl"><table class="t dense"><thead><tr><th class="fz fzc"><input type="checkbox" data-pc="p-sel-page" ${page.length && page.every((r) => f.sel.has(`${isDraft ? "d" : "o"}:${r.id}`)) ? "checked" : ""} aria-label="Chọn cả trang"></th>
+    ${th("Mã vận đơn", "bill", 0, "fz fz2 fzl")}${th("Tuyến", "route")}${th("Điểm đến", "iso2")}${isDraft ? "<th>Trạng thái</th>" : th("Trạng thái", "status")}${th("Người nhận", "receiver")}${th("Tên hàng", "goods")}${th(isDraft ? "Ngày gửi đơn" : "Ngày gửi hàng", "date", 1)}${th("Số kiện", "pkgs", 1)}${th("Cân thực", "actual", 1)}
+    ${isDraft ? `<th>${f.tab === "DA_LOAI" ? "Lý do" : ""}</th>` : `${th("Quy đổi", "vol", 1)}${th("Tính phí", "billed", 1)}${th("Thành tiền", "sell", 1)}${th("Công nợ", "debt")}<th></th>`}</tr></thead>
+  <tbody>${rowsHtml || `<tr><td colspan="16" class="py-8 text-center muted">${isDraft ? "Không có đơn." : "Chưa có vận đơn phù hợp."}</td></tr>`}</tbody></table></div>
+  <div class="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg px-3 py-1.5 text-xs muted" style="background:var(--soft)"><div class="grid gap-0.5">${isDraft ? `<div><b>Tổng:</b> ${list.length.toLocaleString("vi-VN")} đơn</div>` : `${picked.length ? sumLine("Đã chọn", sumOf(picked)) : ""}${sumLine(filtered || f.tab ? "Tổng theo bộ lọc" : "Tổng tất cả", sumOf(list), true)}`}</div>${pPager(f, pages, list.length)}</div>
+  <p class="mt-1 text-[11px] muted">Bấm chuột trái (hoặc phải) vào một dòng để mở hộp công cụ sao chép · tích ô đầu dòng để chọn nhiều đơn · bấm tiêu đề cột để sắp xếp · sửa được đơn khi còn Chờ xác nhận hoặc Phát sinh.</p>`;
 }
 // ---- Hộp công cụ sao chép (bấm vào dòng / nút "Sao chép") ----
 const pKey = (isDraft, r) => `${isDraft ? "d" : "o"}:${r.id}`;
@@ -360,7 +393,7 @@ function vPQuote() {
     if (error || !input) res = { error: error || "Nhập điểm đến và trọng lượng." };
     else {
       const g = S.groups.find((x) => x.code === c?.group);
-      const routes = S.routes.filter((r) => !input.serviceType || r.service === input.serviceType).map((r) => ({ routeCode: r.code, supplierCode: null }));
+      const routes = S.routes.filter((r) => isOn(r) && (!input.serviceType || r.service === input.serviceType)).map((r) => ({ routeCode: r.code, supplierCode: null }));
       res = { input, ...SQ.quoteSellRoutes(catalogOf(S), { customerCode: s.code, priceGroupCode: c?.group || null, groupAdjustPct: g?.adjust ?? null, priceAdjustPct: c?.adjust || "0" }, routes, input) };
     }
   }
@@ -438,7 +471,8 @@ Object.assign(A, {
     Object.assign(x, { status: "DA_LOAI", decidedAt: new Date().toISOString(), reason: `Khách hủy trên cổng (${s.email})` });
     save(); closeDialog(); render(); toast(`Đã hủy đơn ${x.d.billCode}.`);
   },
-  "p-tab": (el) => { ui.pq.tab = el.dataset.v; ui.pq.page = 1; ui.pq.sel = new Set(); render(); },
+  "p-tab": (el) => { ui.pq.tab = el.dataset.v; ui.pq.page = 1; ui.pq.sel = new Set(); render(); pTop(); },
+  "p-sort": (el) => { const f = ui.pq, k = el.dataset.k; if (f.sort === k) f.dir = f.dir === "asc" ? "desc" : "asc"; else { f.sort = k; f.dir = "asc"; } render(); },
   "p-copy-menu": (el, e) => { e.stopPropagation(); const r = el.getBoundingClientRect(); pOpenMenu(r.left, r.bottom + 4, null); },
   "pc-code": (el) => { closeCopyMenu(); copyText(pCodes([el.dataset.k]), "mã vận đơn"); },
   "pc-row": (el) => { closeCopyMenu(); copyText(pCopyRows([el.dataset.k]), "1 dòng — dán vào Excel"); },
@@ -450,8 +484,8 @@ Object.assign(A, {
   "pc-all-row": () => { closeCopyMenu(); const { isDraft, list } = pRows(); copyText(pCopyRows(list.map((r) => pKey(isDraft, r))), `${list.length} dòng — dán vào Excel`); },
   "pc-clear": () => { closeCopyMenu(); ui.pq.sel = new Set(); render(); },
   "p-filter": () => { Object.assign(ui.pq, { q: $("#p-q").value, from: $("#p-from").value, to: $("#p-to").value, page: 1 }); render(); },
-  "p-unfilter": () => { Object.assign(ui.pq, { q: "", from: "", to: "", page: 1 }); render(); },
-  "p-page": (el) => { ui.pq.page = Math.max(1, Number(el.dataset.v)); render(); },
+  "p-unfilter": () => { Object.assign(ui.pq, { q: "", from: "", to: "", route: "", iso2: "", page: 1 }); render(); },
+  "p-page": (el) => { ui.pq.page = Math.max(1, Number(el.dataset.v)); render(); pTop(); },
   "p-export": () => pExport(),
   "p-tpl": () => pTemplate(),
   "p-imp-sample": () => { const s = pS(); ui.pImpRows = null; ui.pImpText = [SHEET_HEAD, ...sheetRowsFor(s.code).map((r) => { const x = r.slice(); x[2] = `${s.code}-X${String(r[1]).padStart(2, "0")}`; return x; })].map((r) => r.join("\t")).join("\n"); ui.pImpRes = null; render(); },
@@ -481,6 +515,8 @@ document.addEventListener("change", (e) => {
   const c = e.target.dataset?.pc;
   if (c === "p-imp-file") { pReadImportFile(e.target.files[0]); e.target.value = ""; }
   else if (c === "p-nav") location.hash = e.target.value;
+  else if (c === "p-size") { const f = ui.pq, first = (f.page - 1) * f.size; f.size = Number(e.target.value); f.page = Math.floor(first / f.size) + 1; render(); }
+  else if (c === "p-goto") { const n = Math.round(Number(e.target.value)), max = Number(e.target.max) || 1, pg = Math.min(max, Math.max(1, n || 1)); if (pg !== ui.pq.page) setTimeout(() => { ui.pq.page = pg; render(); pTop(); }, 0); else e.target.value = pg; }
   else if (c === "p-sel") { const k = e.target.value; e.target.checked ? ui.pq.sel.add(k) : ui.pq.sel.delete(k); render(); }
   else if (c === "p-sel-page") { $$('[data-pc="p-sel"]').forEach((x) => (e.target.checked ? ui.pq.sel.add(x.value) : ui.pq.sel.delete(x.value))); render(); }
 });
@@ -493,4 +529,8 @@ const pRowMenu = (e) => {
   pOpenMenu(e.clientX, e.clientY, tr.dataset.pk);
 };
 document.addEventListener("click", pRowMenu);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && e.target.dataset?.pc === "p-goto") { e.preventDefault(); e.target.blur(); }
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && e.target.id === "p-q") A["p-filter"]();
+});
 document.addEventListener("contextmenu", pRowMenu);

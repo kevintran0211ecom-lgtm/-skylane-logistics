@@ -78,6 +78,8 @@ export const ORDER_EDIT_FIELDS_BY_ROLE: Record<Role, readonly OrderEditField[]> 
   // Kho: thông tin vận hành & hải quan, kiện hàng, tuyến chỉ định — không đổi khách, tuyến báo khách, điểm đến, ngày gửi, tiền
   KHO: WAREHOUSE,
   SALE: [],
+  // CSKH: theo dõi vận đơn & thông tin người nhận / hải quan — không đổi kiện, cân, tuyến, tiền
+  CSKH: ["trackingNumber", "status", "receiverName", "receiverAddress", "receiverCity", "receiverState", "receiverPostalCode", "receiverPhone", "receiverEmail", "hsCode", "goodsDescription", "goodsNameEn", "declaredValueUsd", "note"],
 };
 
 /** Trường làm thay đổi cân / giá → cần tính lại giá (đơn chưa khóa) */
