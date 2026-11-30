@@ -98,11 +98,11 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </div>
 
       <Card className="mb-4 p-4">
-        <RevenueChart points={d.points} granularity={granularity} />
+        <RevenueChart chart={d.chart} granularity={granularity} />
       </Card>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Breakdown title="Theo khách hàng (top 10)" rows={d.byCustomer.map((c) => ({ key: c.code, label: `${c.code} — ${c.name}`, ...c }))} />
+        <Breakdown title="Theo khách hàng (top 10 lợi nhuận)" rows={d.byCustomer.map((c) => ({ key: c.code, label: `${c.code} — ${c.name}`, ...c }))} />
         {!user.saleScope && <Breakdown title="Theo nhân viên Sale" rows={d.bySale.map((s) => ({ key: s.saleId ?? "none", label: s.sale, ...s }))} />}
       </div>
     </>
@@ -124,7 +124,8 @@ function Kpi({ label, value, sub, dot, strong }: { label: string; value: number;
   );
 }
 
-function Breakdown({ title, rows }: { title: string; rows: { key: string; label: string; orders: number; revenue: number; cost: number; profit: number }[] }) {
+/** Bảng theo khách hàng / Sale — đã xếp theo lợi nhuận giảm dần (từ truy vấn) */
+function Breakdown({ title, rows }: { title: string; rows: { key: string; label: string; orders: number; weight: number; revenue: number; profit: number }[] }) {
   return (
     <div>
       <h2 className="mb-2 text-sm font-semibold">{title}</h2>
@@ -132,10 +133,10 @@ function Breakdown({ title, rows }: { title: string; rows: { key: string; label:
         <THead>
           <TR className="hover:bg-transparent">
             <TH>Tên</TH>
-            <TH className="text-right">Đơn</TH>
+            <TH className="text-right">Số đơn</TH>
+            <TH className="text-right">TL tính phí (kg)</TH>
             <TH className="text-right">Doanh thu</TH>
-            <TH className="text-right">Giá vốn</TH>
-            <TH className="text-right">Lợi nhuận</TH>
+            <TH className="text-right">Lợi nhuận ↓</TH>
           </TR>
         </THead>
         <TBody>
@@ -150,8 +151,8 @@ function Breakdown({ title, rows }: { title: string; rows: { key: string; label:
             <TR key={r.key}>
               <TD className="max-w-56 truncate font-medium">{r.label}</TD>
               <TD className="text-right tabular-nums">{r.orders.toLocaleString("vi-VN")}</TD>
+              <TD className="text-right tabular-nums">{r.weight.toLocaleString("vi-VN", { maximumFractionDigits: 2 })}</TD>
               <TD className="text-right tabular-nums">{formatMoney(r.revenue)}</TD>
-              <TD className="text-right tabular-nums text-muted-foreground">{formatMoney(r.cost)}</TD>
               <TD className={`text-right font-medium tabular-nums ${r.profit < 0 ? "text-destructive" : ""}`}>{formatMoney(r.profit)}</TD>
             </TR>
           ))}

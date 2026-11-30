@@ -554,7 +554,7 @@ const ui = {
   tabs: (() => { try { const t = JSON.parse(localStorage.getItem(TAB_KEY) || "[]"); return Array.isArray(t) ? t.filter((k) => VIEWS[k]) : []; } catch { return []; } })(),
   scroll: {}, lastView: null, curBtn: "",
   logs: { q: "", user: "", menu: "", cmd: "", table: "", from: "", to: "", page: 1 },
-  dash: { from: "2026-11-01", to: today() < "2026-11-01" ? "2026-11-30" : today(), cust: "", sale: "", table: false },
+  dash: { from: "2026-11-01", to: today() < "2026-11-01" ? "2026-11-30" : today(), cust: "", sale: "", table: false, metric: "revenue" },
   orders: { q: "", status: "", cust: "", asg: "", iso2: "", page: 1, size: 300, sel: new Set(), df: "sent", from: "", to: "", sort: "", dir: "asc" },
   drafts: { status: "CHO_XAC_NHAN", q: "", cust: "", sel: new Set() },
   quote: { kh: "SKL116", to: "US", kg: "1,5", cbm: "", ncc: "", dv: "", date: today(), rows: [{ qty: "2", kg: "1,5", l: "30", w: "20", h: "15" }], ran: true },
@@ -653,6 +653,14 @@ function render() {
 // =============================================================================
 // TỔNG QUAN
 // =============================================================================
+// Biểu đồ Tổng quan: mỗi loại hình dịch vụ (theo Tuyến vận chuyển báo khách) là một đường
+const DASH_SVC = ["EPK", "CPN", "CT"];
+const DASH_SVC_COLOR = { EPK: "var(--s1)", CPN: "var(--s2)", CT: "var(--s3)" };
+const DASH_METRIC = {
+  revenue: { label: "Doanh thu", unit: "VND", fmt: (v) => money(v) + " đ" },
+  weight: { label: "Trọng lượng tính phí", unit: "kg", fmt: (v) => (Number(v) || 0).toLocaleString("vi-VN", { maximumFractionDigits: 2 }) + " kg" },
+  orders: { label: "Số đơn", unit: "đơn", fmt: (v) => v.toLocaleString("vi-VN") + " đơn" },
+};
 function dashData() {
   const f = ui.dash, u = me();
   const sale = u.role === "SALE" ? u.id : f.sale;
@@ -665,12 +673,18 @@ function dashData() {
   for (let d = new Date(f.from + "T00:00:00Z"); d <= new Date(f.to + "T00:00:00Z") && points.length < 400; d.setUTCDate(d.getUTCDate() + 1)) {
     const k = d.toISOString().slice(0, 10);
     const x = os.filter((o) => pd(o) === k);
-    points.push({ k, revenue: sum(x, "sell"), cost: sum(x, "cost"), profit: sum(x, "sell") - sum(x, "cost") });
+    const p = { k };
+    for (const svc of DASH_SVC) {
+      const y = x.filter((o) => S.routes.find((r) => r.code === o.route)?.service === svc);
+      p[svc] = { revenue: sum(y, "sell"), weight: sum(y, "billed"), orders: y.length };
+    }
+    points.push(p);
   }
   const group = (keyFn, labelFn) => {
     const m = new Map();
-    for (const o of os) { const k = keyFn(o); const r = m.get(k) || { label: labelFn(o), n: 0, revenue: 0, cost: 0 }; r.n++; r.revenue += Number(o.sell); r.cost += Number(o.cost); m.set(k, r); }
-    return [...m.values()].sort((a, b) => b.revenue - a.revenue);
+    for (const o of os) { const k = keyFn(o); const r = m.get(k) || { label: labelFn(o), n: 0, weight: 0, revenue: 0, cost: 0 }; r.n++; r.weight += Number(o.billed); r.revenue += Number(o.sell); r.cost += Number(o.cost); m.set(k, r); }
+    // Lợi nhuận nhiều nhất lên đầu; bằng nhau thì doanh thu cao hơn trước
+    return [...m.values()].map((r) => ({ ...r, profit: r.revenue - r.cost })).sort((a, b) => b.profit - a.profit || b.revenue - a.revenue);
   };
   return {
     os, rev: sum(os, "sell"), cost: sum(os, "cost"), weight: sum(os, "billed"), billed, unbilled, points,
@@ -680,10 +694,11 @@ function dashData() {
 }
 function vDashboard() {
   const f = ui.dash, u = me(), d = dashData();
+  const metric = f.metric || "revenue", M = DASH_METRIC[metric];
   const profit = d.rev - d.cost;
   const kpi = (label, v, sub, color, strong) => `<div class="card p-4" ${strong ? 'style="border-color:var(--accent)"' : ""}><p class="flex items-center gap-1.5 text-xs muted">${color ? `<span class="inline-block size-2 rounded-full" style="background:${color}"></span>` : ""}${label}</p><p class="mt-1 text-2xl font-semibold num" style="text-align:left${strong ? ";color:var(--brand)" : ""}">${money(v)} <span class="text-sm font-normal muted">đ</span></p>${sub ? `<p class="mt-1 text-xs muted">${sub}</p>` : ""}</div>`;
-  const tbl = (title, rows) => `<div><h3 class="mb-2 text-sm font-semibold">${title}</h3><div class="card scroll"><table class="t"><thead><tr><th>Tên</th><th class="num">Đơn</th><th class="num">Doanh thu</th><th class="num">Giá vốn</th><th class="num">Lợi nhuận</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${r.n}</td><td class="num">${money(r.revenue)}</td><td class="num muted">${money(r.cost)}</td><td class="num font-medium">${money(r.revenue - r.cost)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Không có dữ liệu.</td></tr>`}</tbody></table></div></div>`;
-  return head("Tổng quan", u.role === "SALE" ? "Số liệu các khách hàng bạn phụ trách." : "Doanh thu, giá vốn, lợi nhuận theo Ngày gửi hàng; công nợ phải thu hiện tại.") + `
+  const tbl = (title, rows) => `<div><h3 class="mb-2 text-sm font-semibold">${title}</h3><div class="card scroll"><table class="t"><thead><tr><th>Tên</th><th class="num">Số đơn</th><th class="num">TL tính phí (kg)</th><th class="num">Doanh thu</th><th class="num">Lợi nhuận ↓</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${r.n.toLocaleString("vi-VN")}</td><td class="num">${kg(r.weight)}</td><td class="num">${money(r.revenue)}</td><td class="num font-medium" ${r.profit < 0 ? 'style="color:var(--danger,#c00)"' : ""}>${money(r.profit)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Không có dữ liệu.</td></tr>`}</tbody></table></div></div>`;
+  return head("Tổng quan", u.role === "SALE" ? "Số liệu các khách hàng bạn phụ trách." : "Doanh thu, giá vốn, lợi nhuận theo Ngày gửi hàng; biểu đồ theo loại hình EPK / CPN / CT; công nợ phải thu hiện tại.") + `
   <div class="card mb-4 flex flex-wrap items-end gap-3 p-3">
     <label class="f"><span>Từ ngày</span><input class="inp" type="date" value="${f.from}" data-c="dash.from"></label>
     <label class="f"><span>Đến ngày</span><input class="inp" type="date" value="${f.to}" data-c="dash.to"></label>
@@ -696,21 +711,29 @@ function vDashboard() {
     ${kpi("Lợi nhuận", profit, `Biên ${(d.rev ? (profit / d.rev) * 100 : 0).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`, "var(--s3)")}
     ${kpi("Tổng công nợ phải thu", d.billed + d.unbilled, `Đã lên bảng kê ${money(d.billed)} · Chưa lên bảng kê ${money(d.unbilled)}`, "", true)}
   </div>
-  <div class="card mb-4 p-4">
-    <div class="mb-2 flex flex-wrap items-center justify-between gap-2"><span class="text-sm font-medium">Doanh thu, giá vốn & lợi nhuận theo ngày (VND)</span>
-      <span class="flex items-center gap-3 text-xs muted">${[["Doanh thu", "--s1"], ["Giá vốn", "--s2"], ["Lợi nhuận", "--s3"]].map(([n, c]) => `<span class="flex items-center gap-1.5"><span class="inline-block h-0.5 w-4" style="background:var(${c})"></span>${n}</span>`).join("")}<button class="btn g sm" data-a="dash-table">${f.table ? "Xem biểu đồ" : "Xem bảng"}</button></span></div>
+  <div class="card mb-4 flex flex-wrap gap-4 p-4">
+    <div style="flex:1;min-width:0">
+    <div class="mb-2 flex flex-wrap items-center justify-between gap-2"><span class="text-sm font-medium">${M.label} theo loại hình dịch vụ, theo ngày (${M.unit})</span>
+      <span class="flex items-center gap-3 text-xs muted">${DASH_SVC.map((n) => `<span class="flex items-center gap-1.5"><span class="inline-block h-0.5 w-4" style="background:${DASH_SVC_COLOR[n]}"></span>${n}</span>`).join("")}<button class="btn g sm" data-a="dash-table">${f.table ? "Xem biểu đồ" : "Xem bảng"}</button></span></div>
     ${f.table
-      ? `<div class="scroll" style="max-height:300px"><table class="t"><thead><tr><th>Ngày</th><th class="num">Doanh thu</th><th class="num">Giá vốn</th><th class="num">Lợi nhuận</th></tr></thead><tbody>${d.points.map((p) => `<tr><td>${V.viDate(p.k)}</td><td class="num">${money(p.revenue)}</td><td class="num">${money(p.cost)}</td><td class="num">${money(p.profit)}</td></tr>`).join("")}</tbody></table></div>`
+      ? `<div class="scroll" style="max-height:300px"><table class="t"><thead><tr><th>Ngày</th>${DASH_SVC.map((n) => `<th class="num">${n}</th>`).join("")}<th class="num">Tổng</th></tr></thead><tbody>${d.points.map((p) => `<tr><td>${V.viDate(p.k)}</td>${DASH_SVC.map((n) => `<td class="num">${M.fmt(p[n][metric])}</td>`).join("")}<td class="num font-medium">${M.fmt(DASH_SVC.reduce((t, n) => t + p[n][metric], 0))}</td></tr>`).join("")}</tbody></table></div>`
       : `<div class="fig" id="chart"><svg></svg><div id="tip" class="card pointer-events-none absolute hidden p-2 text-xs shadow-md" style="min-width:170px"></div></div>`}
+    </div>
+    <div role="radiogroup" aria-label="Xem theo" class="flex flex-col gap-1" style="width:190px;border-left:1px solid var(--line);padding-left:16px">
+      <p class="text-xs muted mb-1">Xem theo</p>
+      ${Object.entries(DASH_METRIC).map(([k, x]) => `<button type="button" role="radio" aria-checked="${k === metric}" class="flex items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm" style="${k === metric ? "color:var(--brand);font-weight:600" : "color:var(--muted)"}" data-a="dash-metric" data-v="${k}"><span class="inline-flex items-center justify-center rounded-full" style="width:16px;height:16px;border:1.5px solid ${k === metric ? "var(--brand)" : "var(--line)"}">${k === metric ? '<span class="rounded-full" style="width:8px;height:8px;background:var(--brand)"></span>' : ""}</span>${x.label}</button>`).join("")}
+    </div>
   </div>
   <div class="grid gap-4 xl:grid-cols-2">${tbl("Theo khách hàng", d.byCust)}${u.role === "SALE" ? "" : tbl("Theo nhân viên Sale", d.bySale)}</div>`;
 }
 function drawChart() {
   const box = $("#chart");
   if (!box) return;
-  const pts = dashData().points;
+  const metric = ui.dash.metric || "revenue", M = DASH_METRIC[metric];
+  // Phẳng hóa theo chỉ số đang xem: { k, EPK, CPN, CT }
+  const pts = dashData().points.map((p) => ({ k: p.k, ...Object.fromEntries(DASH_SVC.map((n) => [n, p[n][metric]])) }));
   const svg = $("svg", box), tip = $("#tip", box);
-  const series = [["revenue", "Doanh thu", "var(--s1)"], ["cost", "Giá vốn", "var(--s2)"], ["profit", "Lợi nhuận", "var(--s3)"]];
+  const series = DASH_SVC.map((n) => [n, n, DASH_SVC_COLOR[n]]);
   const draw = () => {
     const W = box.clientWidth, H = box.clientHeight, pl = W < 520 ? 44 : 64, pr = W < 520 ? 12 : 80, pt = 10, pb = 26;
     const vals = pts.flatMap((p) => series.map(([k]) => p[k]));
@@ -738,7 +761,7 @@ function drawChart() {
       const p = pts[i];
       $("#hov", svg).innerHTML = `<line x1="${x(i)}" x2="${x(i)}" y1="${pt}" y2="${H - pb}" stroke="var(--muted)" stroke-dasharray="3 3"/>` + series.map(([k, , col]) => `<circle cx="${x(i)}" cy="${y(p[k])}" r="4.5" fill="${col}" stroke="var(--card)" stroke-width="2"/>`).join("");
       tip.classList.remove("hidden");
-      tip.innerHTML = `<b>${V.viDate(p.k)}</b>` + series.map(([k, n, col]) => `<div class="flex justify-between gap-4"><span><span class="inline-block size-2 rounded-full" style="background:${col}"></span> ${n}</span><b class="num">${money(p[k])}</b></div>`).join("");
+      tip.innerHTML = `<b>${V.viDate(p.k)}</b>` + series.map(([k, n, col]) => `<div class="flex justify-between gap-4"><span><span class="inline-block size-2 rounded-full" style="background:${col}"></span> ${n}</span><b class="num">${M.fmt(p[k])}</b></div>`).join("");
       tip.style.left = (x(i) > W / 2 ? x(i) - tip.offsetWidth - 12 : x(i) + 12) + "px";
       tip.style.top = "8px";
     };
@@ -2118,6 +2141,7 @@ const A = {
   },
   reset: () => { freshData(); audLast = null; { const act = audActor(); S.logs = [...(S.logs || []), { id: (S.logSeq = (S.logSeq || 0) + 1), t: new Date().toISOString(), ...act, menu: audMenu(), btn: "Đặt lại dữ liệu mẫu", key: "", desc: "Đặt lại toàn bộ dữ liệu mẫu", table: "", recId: "", cmd: "Xóa" }].slice(-LOG_MAX); } ui.orders.sel.clear(); ui.rc = null; ui.st = ui.stNew = ui.ver = null; save(); render(); toast("Đã đặt lại dữ liệu mẫu."); },
   "dash-table": () => { ui.dash.table = !ui.dash.table; render(); },
+  "dash-metric": (el) => { ui.dash.metric = el.dataset.v; render(); },
   "o-tab": (el) => { ui.orders.status = el.dataset.v; ui.orders.page = 1; render(); },
   "o-search": () => {
     const f = ui.orders, from = $("#o-from").value, to = $("#o-to").value;

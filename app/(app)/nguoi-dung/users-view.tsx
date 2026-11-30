@@ -11,7 +11,7 @@ import { ROLE_LABEL, type Role } from "@/lib/auth/permissions";
 import { submitWithoutReset } from "@/lib/form-submit";
 
 type UserRow = { id: string; email: string; fullName: string; role: Role; isActive: boolean; customerCount: number };
-const ROLE_TONE: Record<Role, "danger" | "info" | "warning" | "success"> = { ADMIN: "danger", KE_TOAN: "info", KHO: "warning", SALE: "success" };
+const ROLE_TONE: Record<Role, "danger" | "info" | "warning" | "success"> = { ADMIN: "danger", KE_TOAN: "info", KHO: "warning", SALE: "success", CSKH: "info" };
 
 export function UsersView({ rows, meId }: { rows: UserRow[]; meId: string }) {
   const [editing, setEditing] = useState<UserRow | "new" | null>(null);
