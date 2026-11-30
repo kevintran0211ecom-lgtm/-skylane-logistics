@@ -2,6 +2,9 @@
 
 Next.js (App Router, TypeScript) · Tailwind CSS v4 · shadcn/ui · PostgreSQL (Supabase) · Drizzle ORM
 
+**Đang chạy thử:** https://skylane-logistics.vercel.app (nội bộ `/login`, cổng khách hàng `/portal/dang-nhap`) — Vercel tự deploy từ nhánh `main`.
+**Tiến độ:** [`docs/TIEN-DO.md`](docs/TIEN-DO.md) · **Báo cáo đối chiếu bản thật / bản chạy thử:** [`docs/BAO-CAO-DOI-CHIEU.md`](docs/BAO-CAO-DOI-CHIEU.md)
+
 ## Cài đặt
 
 ```bash
@@ -28,6 +31,8 @@ npm run dev
 - Tính DIM, làm tròn, tra bảng giá: `lib/pricing/engine.ts` (+ unit test).
 - Tạo/Hủy bảng kê, ghi phiếu thu: service layer, bọc trong `db.transaction(...)`.
 - NUMERIC từ Postgres về dạng `string` — không ép sang `number` khi tính tiền; dùng engine.
+- Mọi lệnh ghi dữ liệu nghiệp vụ nằm trong `db.transaction(...)` → Nhật ký thao tác (trigger `audit_row`) ghi đúng người thao tác.
+- Câu truy vấn con trong `` sql`…` `` ghi rõ `"bang"."cot"` cho cột bảng ngoài (Drizzle bỏ tên bảng khi select 1 bảng).
 
 ## Đăng nhập & phân quyền (Supabase Auth)
 
@@ -35,7 +40,7 @@ npm run dev
 2. Supabase → Authentication → Users → **Add user** (email + mật khẩu) cho tài khoản quản trị đầu tiên.
 3. Khai báo biến môi trường `BOOTSTRAP_ADMIN_EMAILS=<email đó>` (Vercel → Settings → Environment Variables), rồi đăng nhập: email trong danh sách tự được cấp **Admin**, **chỉ khi hệ thống chưa có Admin nào**. Email khác đăng nhập sẽ bị báo "chưa được cấp quyền". Có Admin rồi thì biến này không còn tác dụng.
    - Bắt buộc: Supabase → Authentication → Sign In / Providers → **tắt "Allow new users to sign up"** (chỉ SkyLane tạo tài khoản).
-4. Admin tạo các tài khoản khác tại `/nguoi-dung` (Kế toán / Kho / Sale) và gán Sale cho khách hàng ở `/khach-hang`.
+4. Admin tạo các tài khoản khác tại `/nguoi-dung` (Kế toán / Kho / Sale / CSKH) và gán Sale cho khách hàng ở `/khach-hang`.
 
 Ma trận quyền nằm duy nhất ở `lib/auth/permissions.ts` (có test) và được kiểm tra ở cả trang, server action và API:
 
@@ -45,6 +50,7 @@ Ma trận quyền nằm duy nhất ở `lib/auth/permissions.ts` (có test) và 
 | Kế toán | Bảng kê, đối soát thu tiền, công nợ, tạo/import/sửa đơn, sửa & mở khóa đơn đã khóa giá; xem danh mục & bảng giá |
 | Kho | Xem đơn, sửa kiện/kích thước/cân, trạng thái, tuyến chỉ định, tracking — **không nhận dữ liệu tiền từ server**; không sửa đơn đã khóa giá |
 | Sale | Chỉ xem đơn, Tổng quan, báo giá, bảng kê & công nợ của khách có `sale_user_id` = mình |
+| CSKH | Nhận/xác nhận đơn dự báo, theo dõi vận đơn (trạng thái, tracking, người nhận, hải quan, ghi chú), tra giá bán, xem bảng kê/phiếu thu, quản lý tài khoản cổng & xem như khách — **không thấy giá gốc / lợi nhuận** |
 
 ## Chức năng hiện có
 
@@ -59,13 +65,20 @@ Ma trận quyền nằm duy nhất ở `lib/auth/permissions.ts` (có test) và 
 | Bảng kê | `/bang-ke` | Lọc đơn chưa lên bảng kê theo KH + ngày gửi → tạo bảng kê `SKLddMMyyXXXX` (snapshot, chuyển “xuất bảng kê”, khóa giá — 1 transaction); xuất `.xlsx` mẫu SkyLane (`/api/bang-ke/[id]/xlsx`, logo + QR ngân hàng MSB mặc định); hủy bảng kê |
 | Đối soát thu tiền | `/doi-soat` | 2 cột: phiếu thu `SKLTHUddMMyyXXX` (format nghìn, đọc bằng chữ, dán ảnh Ctrl+V → Supabase Storage) / công nợ + gợi ý khớp tiền (chính xác → gộp → FIFO); lưu 1 transaction, dư → Thu thừa |
 | Tra cứu giá gốc | `/bao-gia` | So sánh mọi tuyến theo điểm đến, cân, kích thước/CBM, ngày áp giá |
+| Tra cứu giá bán | `/gia-ban` | Giá bán theo khách (giá riêng / nhóm / chung + % điều chỉnh) |
+| Đơn hàng dự báo | `/don-du-bao` | Vùng chờ xác nhận: nhập tay, Excel mẫu SKL116, Google Sheet, đơn từ cổng KH → xác nhận thành vận đơn |
+| Tạo bảng kê | `/bang-ke/tao` | Lọc theo khách + ngày gửi hoặc dán nhiều mã vận đơn/tracking; mỗi khách 1 bảng kê |
+| Nhật ký thao tác | `/nhat-ky` | Admin: mọi Thêm/Sửa/Xóa (cũ → mới), đăng nhập/đăng xuất; lọc, xuất Excel |
+| Cổng khách hàng | `/portal` | Tổng quan, đặt đơn, nhập Excel, vận đơn (lọc, sắp xếp, sao chép, tải Excel), tra giá, công nợ & bảng kê |
+
+**Giao diện chung (01/12):** màu SkyLane + phông Be Vietnam Pro + chế độ tối theo máy; thanh tab các mục đang mở; tab trạng thái có màu; bảng dữ liệu chọn 50/100/300/500 dòng mỗi trang; hộp sao chép theo cột (chuột phải); Hủy / Khôi phục danh mục có kiểm tra mục chặn.
 | Import Excel | `/bang-gia/import` | 2 bước: Xem trước → Xác nhận. Bắt buộc Ngày hiệu lực; file mẫu tải ở `/api/bang-gia/mau-xlsx` (sinh từ `lib/pricing/template.ts`) |
 
 **Import bảng giá** (`lib/pricing/import-excel.ts`, thuần, có test): tự dò dòng tiêu đề "Khối lượng (KG)", tên tuyến ở dòng trên (gộp ô theo cụm), cột nước lấy mã ISO2 đầu tiêu đề. Mốc số → Ma trận; nhãn `21-44`, `45-99`, `100+`, `300+` → Theo kg dạng (Từ, Đến] nối liền. Nước có giá giống hệt được gom 1 vùng. Ghi DB trong 1 transaction: khóa phiên bản đang áp dụng, chốt `effective_to` = ngày hiệu lực mới − 1, thêm phiên bản mới (`lib/pricing/versioning.ts`). Không sửa/xóa giá cũ.
 
 **Tự động tính lại giá** (`lib/orders/reprice.ts`): mọi thao tác tạo/import/sửa đơn gọi `repriceOrders` trong cùng transaction. Đơn `price_locked` được bỏ qua; trường trong `manual_overrides` giữ nguyên; thiếu bảng giá → vẫn cập nhật cân, giữ tiền cũ và báo lỗi.
 
-Migration bổ sung: `sql/migrations/002_orders_volumetric_overrides.sql`, `003_statement_numbering.sql`, `004_receipt_account.sql` (kèm bucket Storage `receipt-proofs`) (đã gộp vào `sql/schema.sql`).
+Migration bổ sung: `sql/migrations/002` … `013` (đã gộp vào `sql/schema.sql`) — danh sách & nội dung từng file ở [`docs/TIEN-DO.md`](docs/TIEN-DO.md#cơ-sở-dữ-liệu--migration).
 
 File mẫu sinh từ `lib/pricing/template.ts` (dùng chung web thật và bản chạy thử, có unit test đọc lại được).
 
