@@ -85,9 +85,9 @@ export const listPriceGroupsDetail = () =>
       adjustPct: priceGroups.adjustPct,
       isActive: priceGroups.isActive,
       note: priceGroups.note,
-      customerCount: sql<number>`(select count(*)::int from customers c where c.price_group_code = ${priceGroups.code})`,
+      customerCount: sql<number>`(select count(*)::int from customers c where c.price_group_code = "price_groups"."code")`,
       ownRoutes: sql<string[]>`coalesce((select array_agg(distinct v.route_code order by v.route_code) from pricing_versions v
-        where v.price_group_code = ${priceGroups.code} and v.price_kind = 'SELL' and v.status = 'ACTIVE'
+        where v.price_group_code = "price_groups"."code" and v.price_kind = 'SELL' and v.status = 'ACTIVE'
           and (v.effective_to is null or v.effective_to >= (now() at time zone 'Asia/Saigon')::date)), '{}')`,
     })
     .from(priceGroups)

@@ -240,7 +240,7 @@ export async function listOrdersForExport(f: Omit<OrderFilter, "page" | "pageSiz
     select string_agg(
       rtrim(to_char(p.length_cm, 'FM999990.99'), '.') || 'x' || rtrim(to_char(p.width_cm, 'FM999990.99'), '.') || 'x' || rtrim(to_char(p.height_cm, 'FM999990.99'), '.'),
       '; ' order by p.seq)
-    from order_packages p where p.order_id = ${orders.id} and (p.length_cm > 0 or p.width_cm > 0 or p.height_cm > 0)
+    from order_packages p where p.order_id = "orders"."id" and (p.length_cm > 0 or p.width_cm > 0 or p.height_cm > 0)
   ), '')`;
   const iso = (c: AnyColumn) => sql<string | null>`to_char(${c} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"')`;
   return db

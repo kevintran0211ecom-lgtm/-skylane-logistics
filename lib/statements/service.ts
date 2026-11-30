@@ -45,7 +45,7 @@ export async function listUnbilledOrders(f: { customerCode?: string; customerCod
         f.from ? gte(orders.pricingDate, f.from) : undefined,
         f.to ? lte(orders.pricingDate, f.to) : undefined,
         // chưa nằm trong bảng kê hiệu lực nào (phòng dữ liệu cũ)
-        sql`not exists (select 1 from statement_items si where si.order_id = ${orders.id} and si.is_active)`,
+        sql`not exists (select 1 from statement_items si where si.order_id = "orders"."id" and si.is_active)`,
       ),
     )
     .orderBy(asc(orders.customerCode), asc(orders.pricingDate), asc(orders.id))
@@ -206,7 +206,7 @@ export async function cancelStatement(id: number, reason: string | null) {
         .where(
           and(
             inArray(orders.id, orderIds),
-            sql`not exists (select 1 from statement_items si where si.order_id = ${orders.id} and si.is_active)`,
+            sql`not exists (select 1 from statement_items si where si.order_id = "orders"."id" and si.is_active)`,
           ),
         )
         .returning({ id: orders.id });
@@ -233,14 +233,14 @@ function statementSearch(q?: string) {
   if (m.kind === "codes") {
     return or(
       inArray(statements.statementNo, m.codes),
-      sql`exists (select 1 from ${statementItems} si where si.statement_id = ${statements.id} and si.bill_code in ${m.codes})`,
+      sql`exists (select 1 from ${statementItems} si where si.statement_id = "statements"."id" and si.bill_code in ${m.codes})`,
     );
   }
   const like = `%${m.term}%`;
   return or(
     ilike(statements.statementNo, like),
     ilike(statements.name, like),
-    sql`exists (select 1 from ${statementItems} si where si.statement_id = ${statements.id} and si.bill_code ilike ${like})`,
+    sql`exists (select 1 from ${statementItems} si where si.statement_id = "statements"."id" and si.bill_code ilike ${like})`,
   );
 }
 

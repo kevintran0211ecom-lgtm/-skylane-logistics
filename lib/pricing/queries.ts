@@ -45,8 +45,8 @@ export async function listVersions(f: VersionFilter) {
     db
       .select({
         ...versionColumns,
-        zoneCount: sql<number>`(select count(*)::int from pricing_zones z where z.version_id = ${pricingVersions.id})`,
-        countryCount: sql<number>`(select count(*)::int from pricing_zone_countries c where c.version_id = ${pricingVersions.id})`,
+        zoneCount: sql<number>`(select count(*)::int from pricing_zones z where z.version_id = "pricing_versions"."id")`,
+        countryCount: sql<number>`(select count(*)::int from pricing_zone_countries c where c.version_id = "pricing_versions"."id")`,
       })
       .from(pricingVersions)
       .innerJoin(routes, eq(routes.routeCode, pricingVersions.routeCode))

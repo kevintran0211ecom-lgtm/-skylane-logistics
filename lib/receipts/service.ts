@@ -52,10 +52,10 @@ export async function getCustomerDebt(customerCode: string) {
         bankRef: receipts.bankRef,
         proofImages: receipts.proofImages,
         allocations: sql<string>`coalesce((select string_agg(s.statement_no || ': ' || ra.amount::bigint, ', ' order by s.issued_at)
-          from receipt_allocations ra join statements s on s.id = ra.statement_id where ra.receipt_id = ${receipts.id}), '')`,
+          from receipt_allocations ra join statements s on s.id = ra.statement_id where ra.receipt_id = "receipts"."id"), '')`,
         allocs: sql<{ statementId: number; statementNo: string; amount: string; balance: string }[]>`coalesce((select json_agg(json_build_object(
             'statementId', s.id, 'statementNo', s.statement_no, 'amount', ra.amount::bigint::text, 'balance', s.balance_amount::bigint::text) order by s.issued_at)
-          from receipt_allocations ra join statements s on s.id = ra.statement_id where ra.receipt_id = ${receipts.id}), '[]')`,
+          from receipt_allocations ra join statements s on s.id = ra.statement_id where ra.receipt_id = "receipts"."id"), '[]')`,
         method: receipts.method,
         receivedAccount: receipts.receivedAccount,
         payerName: receipts.payerName,
@@ -80,12 +80,12 @@ export async function listDebtByCustomer(customerCodes?: string[]) {
     .select({
       code: customers.customerCode,
       name: customers.name,
-      openCount: sql<number>`(select count(*)::int from statements s where s.customer_code = ${customers.customerCode} and s.status = 'ACTIVE' and s.balance_amount > 0)`,
-      total: sql<string>`(select coalesce(sum(s.total_amount), 0)::text from statements s where s.customer_code = ${customers.customerCode} and s.status = 'ACTIVE')`,
-      paid: sql<string>`(select coalesce(sum(s.paid_amount), 0)::text from statements s where s.customer_code = ${customers.customerCode} and s.status = 'ACTIVE')`,
-      balance: sql<string>`(select coalesce(sum(s.balance_amount), 0)::text from statements s where s.customer_code = ${customers.customerCode} and s.status = 'ACTIVE')`,
-      credit: sql<string>`(select coalesce(sum(r.overpaid_amount), 0)::text from receipts r where r.customer_code = ${customers.customerCode} and r.status = 'ACTIVE')`,
-      lastReceipt: sql<string | null>`(select max(r.received_at)::text from receipts r where r.customer_code = ${customers.customerCode} and r.status = 'ACTIVE')`,
+      openCount: sql<number>`(select count(*)::int from statements s where s.customer_code = "customers"."customer_code" and s.status = 'ACTIVE' and s.balance_amount > 0)`,
+      total: sql<string>`(select coalesce(sum(s.total_amount), 0)::text from statements s where s.customer_code = "customers"."customer_code" and s.status = 'ACTIVE')`,
+      paid: sql<string>`(select coalesce(sum(s.paid_amount), 0)::text from statements s where s.customer_code = "customers"."customer_code" and s.status = 'ACTIVE')`,
+      balance: sql<string>`(select coalesce(sum(s.balance_amount), 0)::text from statements s where s.customer_code = "customers"."customer_code" and s.status = 'ACTIVE')`,
+      credit: sql<string>`(select coalesce(sum(r.overpaid_amount), 0)::text from receipts r where r.customer_code = "customers"."customer_code" and r.status = 'ACTIVE')`,
+      lastReceipt: sql<string | null>`(select max(r.received_at)::text from receipts r where r.customer_code = "customers"."customer_code" and r.status = 'ACTIVE')`,
     })
     .from(customers)
     .where(and(eq(customers.isActive, true), scope))

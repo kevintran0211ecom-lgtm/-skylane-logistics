@@ -16,7 +16,7 @@ export default async function UsersPage() {
       fullName: appUsers.fullName,
       role: appUsers.role,
       isActive: appUsers.isActive,
-      customerCount: sql<number>`(select count(*)::int from ${customers} c where c.sale_user_id = ${appUsers.id})`,
+      customerCount: sql<number>`(select count(*)::int from ${customers} c where c.sale_user_id = "app_users"."id")`,
     })
     .from(appUsers)
     .orderBy(asc(appUsers.role), asc(appUsers.fullName));
