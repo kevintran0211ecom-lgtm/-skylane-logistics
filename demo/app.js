@@ -945,7 +945,7 @@ const dayVi = (iso) => (iso ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia
 const DATE_FIELDS = { sent: "Ngày gửi hàng", exported: "Thời gian xuất hàng", created: "Ngày tạo đơn" };
 // Sắp xếp cột: khóa → giá trị so sánh
 const O_SORT = {
-  bill: (o) => o.bill, tracking: (o) => o.tracking, customer: (o) => o.customer, cname: (o) => cust(o.customer)?.name || "", route: (o) => o.route, iso2: (o) => o.iso2,
+  bill: (o) => o.bill, tracking: (o) => o.tracking, customer: (o) => o.customer, cname: (o) => cust(o.customer)?.name || "", route: (o) => o.route, assigned: (o) => o.assigned || o.route, iso2: (o) => o.iso2,
   status: (o) => STATUSES.indexOf(o.status), receiver: (o) => fold(o.receiver), goods: (o) => fold(o.goodsVi || o.goodsEn), sent: (o) => pd(o), exported: (o) => o.exportedAt || "", pkgs: (o) => o.packages.length, actual: (o) => Number(o.actual),
   vol: (o) => Number(o.vol), billed: (o) => Number(o.billed), shipped: (o) => Number(o.shipped), sell: (o) => Number(o.sell), cost: (o) => Number(o.cost),
   profit: (o) => o.sell - o.cost, debt: (o) => o.debt,
@@ -969,6 +969,14 @@ const totalsOf = (list) => TT.sumOrders(list.map((o) => ({ packageCount: o.packa
 function totalsLine(label, t, strong) {
   const m = can("orders.viewMoney"), it = (k, v, col) => `<span class="whitespace-nowrap">${k}: <b class="num" style="color:${col || "var(--ink)"}">${v}</b></span>`;
   return `<div class="flex flex-wrap items-center gap-x-4 gap-y-1 ${strong ? "font-medium" : ""}"><b>${label}:</b>${it("Số đơn", t.orders.toLocaleString("vi-VN"))}${it("Số kiện", t.packages.toLocaleString("vi-VN"))}${it("Cân thực", kg(t.actualWeight))}${it("Tính phí", kg(t.billedWeight))}${it("Xuất hàng", kg(t.shippedWeight))}${m ? it("Giá gốc", money(t.costAmount)) + it("Giá bán", money(t.sellAmount)) + it("Lợi nhuận", money(t.profit), Number(t.profit) < 0 ? "#dc2626" : "#047857") : ""}</div>`;
+}
+/** Cột Tuyến vận chuyển (tên khách thấy nếu đã đặt + mã thật) & Tuyến chỉ định (tách riêng) */
+function ordRouteCells(o) {
+  const lab = custRoute(o.route), asg = o.assigned || o.route, diff = asg !== o.route;
+  const route = lab !== o.route
+    ? `<td class="whitespace-nowrap" title="Khách thấy: ${esc(lab)} · Mã tuyến thật: ${esc(o.route)}"><b style="color:#0369a1">${esc(lab)}</b><div class="text-xs muted">${esc(o.route)}</div></td>`
+    : `<td class="whitespace-nowrap">${esc(o.route)}</td>`;
+  return `${route}<td class="whitespace-nowrap" style="${diff ? "color:#b45309;font-weight:600" : ""}" title="${diff ? "Khác tuyến vận chuyển — giá gốc & cân xuất theo tuyến này" : "Như tuyến vận chuyển"}">${esc(asg)}</td>`;
 }
 function vOrders() {
   const f = ui.orders, all = visibleOrders();
@@ -1003,19 +1011,19 @@ function vOrders() {
   ${missing.length ? `<div class="card mb-2 px-3 py-2 text-sm" style="border-color:#d97706;color:#b45309">Không tìm thấy ${missing.length} mã: <span style="font-family:ui-monospace,monospace">${esc(missing.join(", "))}</span></div>` : ""}
   <div class="card scroll otbl" id="o-tbl"><table class="t dense"><thead><tr>
     <th class="fz fzc" data-col="bill"><input type="checkbox" data-c="sel-page" ${allOnPage ? "checked" : ""} aria-label="Chọn cả trang"></th>
-    ${th("Mã vận đơn", "bill", 0, "fz fzl fz2")}${th("Tracking", "tracking")}${th("Mã KH", "customer")}${th("Tên khách hàng", "cname")}${th("Tuyến → Chỉ định", "route")}${th("Đến", "iso2")}${th("Trạng thái", "status")}${th("Người nhận", "receiver")}${th("Tên hàng", "goods")}${th("Ngày gửi", "sent")}${th("Thời gian xuất hàng", "exported")}${th("Kiện", "pkgs", 1)}${th("Cân thực", "actual", 1)}${th("Quy đổi", "vol", 1)}${th("Tính phí", "billed", 1)}${th("Xuất hàng", "shipped", 1)}
+    ${th("Mã vận đơn", "bill", 0, "fz fzl fz2")}${th("Tracking", "tracking")}${th("Mã KH", "customer")}${th("Tên khách hàng", "cname")}${th("Tuyến vận chuyển", "route")}${th("Tuyến chỉ định", "assigned")}${th("Đến", "iso2")}${th("Trạng thái", "status")}${th("Người nhận", "receiver")}${th("Tên hàng", "goods")}${th("Ngày gửi", "sent")}${th("Thời gian xuất hàng", "exported")}${th("Kiện", "pkgs", 1)}${th("Cân thực", "actual", 1)}${th("Quy đổi", "vol", 1)}${th("Tính phí", "billed", 1)}${th("Xuất hàng", "shipped", 1)}
     ${money_ ? th("Giá bán", "sell", 1) + th("Giá gốc", "cost", 1) + th("Lợi nhuận", "profit", 1) : ""}${th("Công nợ", "debt")}${editPk ? "<th></th>" : ""}
   </tr></thead><tbody>${page.map((o) => `<tr data-oid="${o.id}" class="${f.sel.has(o.id) ? "sel" : ""}" style="${f.sel.has(o.id) ? "background:var(--soft)" : ""}">
     <td class="fz fzc"><input type="checkbox" data-c="sel" value="${o.id}" ${f.sel.has(o.id) ? "checked" : ""} aria-label="Chọn ${esc(o.bill)}"></td>
     <td class="fz fzl fz2 whitespace-nowrap" style="min-width:130px"><button class="font-semibold" style="color:var(--accent)" data-a="od-open" data-id="${o.id}" title="Xem & sửa chi tiết">${esc(o.bill)}</button> ${o.locked ? '<span title="Đã khóa giá">🔒</span>' : ""} ${o.warn ? `<span title="${esc(o.warn)}" style="color:#d97706">⚠</span>` : ""}</td>
     <td class="whitespace-nowrap">${esc(o.tracking)}</td><td><b>${o.customer}</b></td><td style="max-width:160px" class="truncate" title="${esc(cust(o.customer)?.name)}">${esc(cust(o.customer)?.name)}</td>
-    <td>${esc(o.route)}${o.assigned && o.assigned !== o.route ? ` <span class="text-xs" style="color:#b45309">→ ${esc(o.assigned)}</span>` : ""}</td>
+    ${ordRouteCells(o)}
     <td>${o.iso2}</td><td>${badge(o.status, STATUS_TONE[o.status])}</td><td class="truncate" style="max-width:150px" title="${esc(o.receiver)}">${esc(o.receiver) || '<span class="muted">–</span>'}</td><td class="truncate" style="max-width:150px" title="${esc([o.goodsVi, o.goodsEn].filter(Boolean).join(" / "))}">${esc(o.goodsVi || o.goodsEn) || '<span class="muted">–</span>'}</td><td class="num">${V.viDate(pd(o))}</td><td class="num">${dtVi(o.exportedAt) || "–"}</td><td class="num">${o.packages.length}</td>
     <td>${ov(o, "actual_weight", o.actual)}</td><td>${ov(o, "volumetric_weight", o.vol)}</td><td class="font-semibold">${ov(o, "billed_weight", o.billed)}</td><td>${ov(o, "shipped_weight", o.shipped)}</td>
     ${money_ ? `<td>${ov(o, "sell_amount", o.sell)}</td><td class="muted">${ov(o, "cost_amount", o.cost)}</td><td class="num font-semibold" style="color:${o.sell - o.cost < 0 ? "#dc2626" : "#047857"}">${money(o.sell - o.cost)}</td>` : ""}
     <td>${badge(o.debt, DEBT_TONE[o.debt])}</td>
     ${editPk ? `<td><button class="btn g sm" data-a="pk-open" data-id="${o.id}" ${o.locked && !editLocked ? 'disabled title="Đơn đã khóa giá — cần Admin/Kế toán"' : 'title="Sửa nhanh kiện / kích thước / cân"'}>Kiện</button></td>` : ""}
-  </tr>`).join("") || `<tr><td colspan="24" class="py-8 text-center muted">Không có vận đơn phù hợp.</td></tr>`}</tbody></table></div>
+  </tr>`).join("") || `<tr><td colspan="25" class="py-8 text-center muted">Không có vận đơn phù hợp.</td></tr>`}</tbody></table></div>
   <div class="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg px-3 py-1.5 text-xs muted" style="background:var(--soft)" id="o-tot"><div class="grid gap-0.5">${picked.length ? totalsLine("Đã chọn", totalsOf(picked)) : ""}${totalsLine(filtered ? "Tổng theo bộ lọc" : "Tổng tất cả", totalsOf(rows), true)}</div>${oPager(f, pages, rows.length)}</div>
   <p class="mt-1 text-[11px] muted">⚠ = chưa tra được giá · * = ghi đè thủ công · 🔒 = đã khóa giá · chuột phải vào dòng để sao chép nhanh</p>`;
 }

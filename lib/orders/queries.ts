@@ -40,6 +40,7 @@ const SORT_COLUMN: Record<OrderSortKey, AnyColumn | SQL> = {
   customerCode: orders.customerCode,
   customerName: customers.name,
   routeCode: orders.routeCode,
+  assignedRouteCode: sql`coalesce(${orders.assignedRouteCode}, ${orders.routeCode})`,
   destinationIso2: orders.destinationIso2,
   status: orders.status,
   pricingDate: orders.pricingDate,

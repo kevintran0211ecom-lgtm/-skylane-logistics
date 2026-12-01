@@ -56,6 +56,8 @@ export function OrdersView(props: {
   filter: OrderListFilter;
   notFound: string[];
   routes: RouteOption[];
+  /** Mã tuyến → tên khách thấy (chỉ tuyến đã đặt tên cho khách) */
+  routeLabels: Record<string, string>;
   customers: CustomerOption[];
   /** Gợi ý lọc nhanh: khách hàng (phạm vi được xem), tuyến chỉ định, điểm đến */
   quick: { customers: [string, string][]; routes: [string, string][]; iso2: [string, string][] };
@@ -140,6 +142,7 @@ export function OrdersView(props: {
     [perms.showMoney],
   );
 
+  const routeLabels = props.routeLabels;
   const columns = useMemo<ColumnDef<OrderRow, unknown>[]>(() => {
     const m = (meta: ColumnMeta) => meta;
     const right = (sortKey: string) => m({ sortKey, align: "right" });
@@ -160,13 +163,27 @@ export function OrdersView(props: {
       { id: "customer", header: "Mã KH", meta: m({ sortKey: "customerCode" }), cell: ({ row: { original: o } }) => <span className="font-medium">{o.customerCode}</span> },
       { id: "customerName", header: "Tên khách hàng", meta: m({ sortKey: "customerName" }), cell: ({ row: { original: o } }) => <span className="block max-w-40 truncate" title={o.customerName}>{o.customerName}</span> },
       {
-        id: "route", header: "Tuyến / Chỉ định",
+        id: "route", header: "Tuyến vận chuyển",
         meta: m({ sortKey: "routeCode" }),
+        cell: ({ row: { original: o } }) => {
+          const label = routeLabels[o.routeCode];
+          return label ? (
+            <div className="whitespace-nowrap" title={`Khách thấy: ${label} · Mã tuyến thật: ${o.routeCode}`}>
+              <span className="font-medium text-sky-700">{label}</span>
+              <span className="block text-xs text-muted-foreground">{o.routeCode}</span>
+            </div>
+          ) : (
+            <span className="whitespace-nowrap">{o.routeCode}</span>
+          );
+        },
+      },
+      {
+        id: "assigned", header: "Tuyến chỉ định",
+        meta: m({ sortKey: "assignedRouteCode" }),
         cell: ({ row: { original: o } }) => (
-          <div className="whitespace-nowrap">
-            {o.routeCode}
-            <span className={cn("block text-xs", o.assignedRouteCode !== o.routeCode ? "text-amber-700" : "text-muted-foreground")}>→ {o.assignedRouteCode}</span>
-          </div>
+          <span className={cn("whitespace-nowrap", o.assignedRouteCode !== o.routeCode && "font-medium text-amber-700")} title={o.assignedRouteCode !== o.routeCode ? "Khác tuyến vận chuyển — giá gốc & cân xuất theo tuyến này" : "Như tuyến vận chuyển"}>
+            {o.assignedRouteCode}
+          </span>
         ),
       },
       { id: "iso2", header: "Đến", meta: m({ sortKey: "destinationIso2" }), accessorKey: "destinationIso2" },
@@ -257,7 +274,7 @@ export function OrdersView(props: {
           ] satisfies ColumnDef<OrderRow, unknown>[])
         : []),
     ];
-  }, [perms]);
+  }, [perms, routeLabels]);
 
   const selTotals = sumOrders(pickedRows);
   const filtered = !!(filter.q || filter.from || filter.to || filter.status || filter.cust || filter.asg || filter.iso2);
