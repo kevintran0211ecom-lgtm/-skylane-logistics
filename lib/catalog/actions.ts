@@ -7,6 +7,7 @@ import { dbErrorMessage } from "@/lib/db/errors";
 import { formToObject, zodFieldErrors, type ActionState } from "@/lib/action-state";
 import { customers, priceGroups, routes, suppliers } from "@/drizzle/schema";
 import { customerSchema, priceGroupSchema, routeSchema } from "./schemas";
+import { validateCustomerRouteName } from "./route-alias";
 import { repriceMessage, repriceOpenOrdersOfCustomers } from "@/lib/orders/reprice";
 import { createGroupOwnTable, getPriceGroupDetail, GroupTableError, setCustomerGroup, type PriceGroupDetail } from "@/lib/pricing/group-service";
 import { isIsoDate, viDate } from "@/lib/pricing/versioning";
@@ -128,8 +129,11 @@ export async function saveRoute(_prev: ActionState, formData: FormData): Promise
     return { ok: false, error: "Vui lòng kiểm tra lại thông tin.", fieldErrors: zodFieldErrors(parsed.error.issues) };
   }
   const d = parsed.data;
+  const aliasErr = await customerNameError(d.customerName, d.routeCode);
+  if (aliasErr) return { ok: false, error: aliasErr, fieldErrors: { customerName: aliasErr } };
   const values = {
     name: d.name,
+    customerName: d.customerName?.trim().replace(/\s+/g, " ") || null,
     supplierCode: d.supplierCode,
     serviceType: d.serviceType,
     weightCalcMode: d.weightCalcMode,
@@ -153,7 +157,33 @@ export async function saveRoute(_prev: ActionState, formData: FormData): Promise
     return { ok: false, error: dbErrorMessage(e) };
   }
   revalidatePath("/tuyen");
+  revalidatePath("/bang-gia");
   return { ok: true, message: d.mode === "create" ? `Đã thêm tuyến ${d.routeCode}.` : `Đã cập nhật tuyến ${d.routeCode}.` };
+}
+
+async function customerNameError(name: string | null | undefined, routeCode: string) {
+  if (!name?.trim()) return null;
+  const rows = await db.select({ routeCode: routes.routeCode, customerName: routes.customerName }).from(routes);
+  return validateCustomerRouteName(name, routeCode, rows);
+}
+
+/** Đặt / đổi tên tuyến hiển thị cho khách (từ Kho bảng giá) — trống = khách thấy mã tuyến */
+export async function setRouteCustomerNameAction(routeCode: string, name: string): Promise<ActionState> {
+  const g = await guard("pricing.manage");
+  if (!g.ok) return g;
+  const code = routeCode.trim().toUpperCase();
+  const clean = name.trim().replace(/\s+/g, " ");
+  const err = await customerNameError(clean, code);
+  if (err) return { ok: false, error: err };
+  try {
+    const res = await db.transaction((tx) => tx.update(routes).set({ customerName: clean || null }).where(eq(routes.routeCode, code)).returning({ code: routes.routeCode }));
+    if (res.length === 0) return { ok: false, error: `Không tìm thấy tuyến ${code}.` };
+  } catch (e) {
+    return { ok: false, error: dbErrorMessage(e) };
+  }
+  revalidatePath("/tuyen");
+  revalidatePath("/bang-gia", "layout");
+  return { ok: true, message: clean ? `Khách sẽ thấy tuyến ${code} là “${clean}”.` : `Đã bỏ tên cho khách — khách thấy mã tuyến ${code}.` };
 }
 
 // =============================================================================

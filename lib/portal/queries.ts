@@ -2,6 +2,8 @@ import "server-only";
 /**
  * Truy vấn cổng khách hàng — LUÔN lọc theo mã khách của phiên, chỉ trả cột khách được thấy
  * (không giá gốc / lợi nhuận / tuyến chỉ định / nhà cung cấp / ghi chú nội bộ).
+ * Tuyến: khách thấy "Tên tuyến cho khách" (lib/catalog/route-alias.ts) thay mã tuyến thật — đổi ở đây,
+ * ngay khi trả dữ liệu; khách gửi lên tên này thì server đổi lại mã thật (resolve).
  */
 import { and, asc, desc, eq, gte, ilike, inArray, isNull, lte, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -9,6 +11,7 @@ import { customerAccounts, customers, orderDrafts, orderPackages, orders, pricin
 import { searchMode } from "@/lib/search";
 import type { DraftData } from "@/lib/orders/import-parse";
 import { canCustomerEditOrder, type PortalTab } from "./rules";
+import { getRouteAliases } from "@/lib/catalog/route-alias-server";
 
 const n = (v: unknown) => Number(v ?? 0);
 const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Saigon" }).format(new Date());
@@ -19,13 +22,14 @@ const today = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Saigon" }
 // -----------------------------------------------------------------------------
 export async function portalRoutes(customerCode: string, priceGroupCode: string | null) {
   const d = today();
+  const A = await getRouteAliases();
   const scope = or(
     and(isNull(pricingVersions.customerCode), isNull(pricingVersions.priceGroupCode)),
     eq(pricingVersions.customerCode, customerCode),
     priceGroupCode ? and(isNull(pricingVersions.customerCode), eq(pricingVersions.priceGroupCode, priceGroupCode)) : undefined,
   );
-  return db
-    .selectDistinct({ code: routes.routeCode, name: routes.name, serviceType: routes.serviceType })
+  const rows = await db
+    .selectDistinct({ code: routes.routeCode, serviceType: routes.serviceType })
     .from(routes)
     .innerJoin(pricingVersions, eq(pricingVersions.routeCode, routes.routeCode))
     .where(
@@ -39,6 +43,8 @@ export async function portalRoutes(customerCode: string, priceGroupCode: string 
       ),
     )
     .orderBy(asc(routes.routeCode));
+  // code = tên khách thấy (giá trị gửi lên khi đặt đơn; server resolve lại mã thật)
+  return rows.map((r) => ({ code: A.label(r.code), name: A.label(r.code), serviceType: r.serviceType })).sort((a, b) => a.code.localeCompare(b.code));
 }
 export type PortalRoute = Awaited<ReturnType<typeof portalRoutes>>[number];
 
@@ -70,6 +76,7 @@ export async function portalDebt(customerCode: string) {
 // -----------------------------------------------------------------------------
 export async function portalDashboard(customerCode: string) {
   const monthStart = `${today().slice(0, 7)}-01`;
+  const A = await getRouteAliases();
   const [byStatus, [pending], [month], debt, recent] = await Promise.all([
     db
       .select({ status: orders.status, cnt: sql<number>`count(*)::int` })
@@ -107,7 +114,7 @@ export async function portalDashboard(customerCode: string) {
     pendingDrafts: pending.cnt,
     month: { orders: month.cnt, amount: n(month.amount), weight: n(month.weight) },
     debt,
-    recent,
+    recent: recent.map((o) => ({ ...o, routeCode: A.label(o.routeCode) })),
   };
 }
 
@@ -190,7 +197,8 @@ export async function portalFilterOptions(customerCode: string) {
       .where(eq(orderDrafts.customerCode, customerCode)),
   ]);
   const uniq = (xs: (string | null)[]) => [...new Set(xs.filter((x): x is string => !!x))].sort();
-  return { routes: uniq([...o, ...d].map((r) => r.route)), iso2: uniq([...o, ...d].map((r) => r.iso2)) };
+  const A = await getRouteAliases();
+  return { routes: uniq([...o, ...d].map((r) => (r.route ? A.label(r.route) : null))), iso2: uniq([...o, ...d].map((r) => r.iso2)) };
 }
 
 /** Tìm nhiều mã: những mã không có trong vận đơn / đơn chờ của khách */
@@ -223,7 +231,10 @@ function draftSearch(q?: string): SQL | undefined {
   return ilike(orderDrafts.billCode, `%${m.term}%`);
 }
 
-export async function listPortalOrders(customerCode: string, f: PortalListFilter) {
+export async function listPortalOrders(customerCode: string, filter: PortalListFilter) {
+  const A = await getRouteAliases();
+  // Lọc tuyến: khách chọn theo tên khách thấy → mã tuyến thật
+  const f = { ...filter, route: filter.route ? (A.resolve(filter.route) ?? filter.route) : undefined };
   const isDraftTab = f.tab === "CHO_XAC_NHAN" || f.tab === "DA_LOAI";
   const orderWhere = and(
     eq(orders.customerCode, customerCode),
@@ -272,7 +283,7 @@ export async function listPortalOrders(customerCode: string, f: PortalListFilter
         id: r.id,
         billCode: r.billCode,
         trackingNumber: d.trackingNumber,
-        routeCode: d.routeCode,
+        routeCode: A.label(d.routeCode),
         destinationIso2: d.destinationIso2,
         status: r.status === "CHO_XAC_NHAN" ? "Chờ xác nhận" : "Đã hủy / từ chối",
         date: String(r.createdAt),
@@ -330,7 +341,7 @@ export async function listPortalOrders(customerCode: string, f: PortalListFilter
     id: o.id,
     billCode: o.billCode,
     trackingNumber: o.trackingNumber,
-    routeCode: o.routeCode,
+    routeCode: A.label(o.routeCode),
     destinationIso2: o.destinationIso2,
     status: o.status,
     date: o.pricingDate,
@@ -357,7 +368,8 @@ export async function getPortalOrder(customerCode: string, kind: "draft" | "orde
       .from(orderDrafts)
       .where(and(eq(orderDrafts.id, id), eq(orderDrafts.customerCode, customerCode)));
     if (!d) return null;
-    return { kind, id: d.id, editable: d.status === "CHO_XAC_NHAN", data: d.data as DraftData };
+    const data = d.data as DraftData;
+    return { kind, id: d.id, editable: d.status === "CHO_XAC_NHAN", data: { ...data, routeCode: (await getRouteAliases()).label(data.routeCode) } };
   }
   const [o] = await db
     .select({
@@ -390,7 +402,8 @@ export async function getPortalOrder(customerCode: string, kind: "draft" | "orde
     .where(eq(orderPackages.orderId, id))
     .orderBy(asc(orderPackages.seq));
   const { status, priceLocked, id: _id, ...rest } = o;
-  return { kind, id, editable: canCustomerEditOrder({ status, priceLocked }), status, data: { ...rest, packages } };
+  const A = await getRouteAliases();
+  return { kind, id, editable: canCustomerEditOrder({ status, priceLocked }), status, data: { ...rest, routeCode: A.label(rest.routeCode), packages } };
 }
 
 // -----------------------------------------------------------------------------

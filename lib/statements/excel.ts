@@ -6,6 +6,7 @@ import QRCode from "qrcode";
 import { BANK_QR_PAYLOAD } from "./format";
 import { layoutStatementSheet, type StatementImages } from "./excel-layout";
 import type { StatementDetail } from "./service";
+import { getRouteAliases } from "@/lib/catalog/route-alias-server";
 
 let qrCache: Buffer | null = null;
 const bankQrPng = async () => (qrCache ??= await QRCode.toBuffer(BANK_QR_PAYLOAD, { type: "png", width: 300, margin: 1, errorCorrectionLevel: "M" }));
@@ -22,6 +23,7 @@ export async function buildStatementXlsx(st: StatementDetail): Promise<Buffer> {
     // QR mặc định của ngân hàng (cố định) — khách quét rồi tự nhập số tiền & nội dung (mã bảng kê)
     images.qr = { buffer: await bankQrPng(), extension: "png" };
   }
+  const routeLabel = (await getRouteAliases()).label; // bảng kê gửi khách: tên tuyến khách thấy
   const wb = new ExcelJS.Workbook();
   layoutStatementSheet(
     wb,
@@ -44,7 +46,7 @@ export async function buildStatementXlsx(st: StatementDetail): Promise<Buffer> {
           receiverName: it.receiverName,
           packageCount: it.packageCount,
           billedWeight: it.billedWeight,
-          routeCode: it.routeCode,
+          routeCode: routeLabel(it.routeCode),
           totalAmount: it.totalAmount,
           note: it.snapshot?.note ?? null,
         })),

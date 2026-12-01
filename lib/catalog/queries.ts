@@ -54,6 +54,7 @@ export async function listRoutes() {
     .select({
       routeCode: routes.routeCode,
       name: routes.name,
+      customerName: routes.customerName,
       supplierCode: routes.supplierCode,
       supplierName: suppliers.name,
       serviceType: routes.serviceType,

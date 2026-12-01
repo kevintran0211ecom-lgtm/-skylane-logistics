@@ -26,6 +26,11 @@ export function VersionsTable(props: { rows: VersionRow[]; total: number; page: 
         cell: ({ row }) => (
           <Link href={`/bang-gia/${row.original.id}`} className="font-medium hover:underline">
             {row.original.routeCode} <span className="text-xs font-normal text-muted-foreground">{row.original.serviceType}</span>
+            {row.original.priceKind === "SELL" && row.original.routeCustomerName && (
+              <span className="block text-xs font-normal text-sky-700" title="Tên tuyến khách thấy">
+                Khách thấy: {row.original.routeCustomerName}
+              </span>
+            )}
           </Link>
         ),
       },

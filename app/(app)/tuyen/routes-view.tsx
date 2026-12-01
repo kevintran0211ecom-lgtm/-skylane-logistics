@@ -24,6 +24,12 @@ export function RoutesView({ rows, suppliers, canManage }: { rows: RouteRow[]; s
     () => [
       { header: "Mã tuyến", cell: ({ row }) => <span className="font-medium">{row.original.routeCode}</span> },
       { header: "Tên tuyến", accessorKey: "name" },
+      {
+        id: "customerName",
+        header: "Khách thấy",
+        cell: ({ row }) =>
+          row.original.customerName ? <span className="font-medium">{row.original.customerName}</span> : <span className="text-muted-foreground" title="Chưa đặt tên cho khách — khách thấy mã tuyến">{row.original.routeCode}</span>,
+      },
       { header: "Nhà cung cấp", cell: ({ row }) => row.original.supplierCode ?? <span className="text-muted-foreground">—</span> },
       {
         header: "Dịch vụ",
@@ -119,6 +125,9 @@ function RouteForm({ row, suppliers, onDone }: { row: RouteRow | null; suppliers
         </Field>
         <Field label="Tên tuyến *" htmlFor="name" error={err.name}>
           <Input id="name" name="name" defaultValue={row?.name} required />
+        </Field>
+        <Field label="Tên tuyến hiển thị cho khách" htmlFor="customerName" error={err.customerName} hint="Khách (cổng khách hàng, bảng kê) thấy tên này thay mã tuyến thật. Để trống = hiện mã tuyến.">
+          <Input id="customerName" name="customerName" defaultValue={row?.customerName ?? ""} maxLength={60} placeholder="VD: Express US" />
         </Field>
         <Field label="Nhà cung cấp" htmlFor="supplierCode" error={err.supplierCode} hint="Chọn hoặc gõ mã NCC mới">
           <Input id="supplierCode" name="supplierCode" list="suppliers" defaultValue={row?.supplierCode ?? ""} />

@@ -7,13 +7,19 @@ import { viDate } from "@/lib/pricing/versioning";
 import { formatKg } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { PORTAL_STATUS_TONE } from "../status-tone";
+import { getRouteAliases } from "@/lib/catalog/route-alias-server";
 
 export const metadata = { title: "Công nợ & bảng kê — Cổng khách hàng SkyLane" };
 const DEBT_TONE: Record<string, "muted" | "info" | "warning" | "success"> = { "xuất bảng kê": "info", "Thanh toán 1 phần": "warning", "Đã thanh toán": "success", "Chưa thanh toán": "muted" };
 
 export default async function PortalDebtPage() {
   const s = await requirePortal();
-  const [debt, sts, unbilled] = await Promise.all([portalDebt(s.customerCode), listPortalStatements(s.customerCode), listUnbilledOrders({ customerCode: s.customerCode })]);
+  const [debt, sts, unbilled, aliases] = await Promise.all([
+    portalDebt(s.customerCode),
+    listPortalStatements(s.customerCode),
+    listUnbilledOrders({ customerCode: s.customerCode }),
+    getRouteAliases(),
+  ]);
   const card = (label: string, value: number, sub: string, strong = false) => (
     <Card className="p-4">
       <p className="text-sm text-muted-foreground">{label}</p>
@@ -98,7 +104,7 @@ export default async function PortalDebtPage() {
             <TR key={o.id}>
               <TD className="font-medium">{o.billCode}</TD>
               <TD className="tabular-nums">{viDate(o.pricingDate)}</TD>
-              <TD>{o.routeCode}</TD>
+              <TD>{aliases.label(o.routeCode)}</TD>
               <TD>{o.destinationIso2}</TD>
               <TD>
                 <Badge tone={PORTAL_STATUS_TONE[o.status] ?? "muted"}>{o.status}</Badge>

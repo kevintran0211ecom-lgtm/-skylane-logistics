@@ -10,6 +10,7 @@ import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { VersionActions } from "./version-actions";
 import { PriceTables } from "./price-tables";
+import { RouteAliasEditor } from "./route-alias-editor";
 import { versionImpact } from "@/lib/pricing/price-edit-service";
 import { CancelButton } from "@/components/cancel-button";
 
@@ -57,6 +58,11 @@ export default async function VersionDetailPage({ params }: { params: Promise<{ 
           <Info label="Hiệu lực đến">{v.effectiveTo ? viDate(v.effectiveTo) : "Không thời hạn"}</Info>
           <Info label="Dịch vụ">{v.serviceType}</Info>
           <Info label="Tiền tệ">{currency}</Info>
+          {v.priceKind === "SELL" && (
+            <div className="col-span-full">
+              <RouteAliasEditor routeCode={v.routeCode} customerName={v.routeCustomerName} canEdit={can(user.role, "pricing.manage")} />
+            </div>
+          )}
           {v.note && <p className="col-span-full text-xs text-muted-foreground">{v.note}</p>}
         </Card>
         <Card className="p-4 text-sm">

@@ -8,6 +8,7 @@ import type { Cell } from "@/lib/pricing/import-excel";
 import { parseCsv, parseOrderSheet, parseSheetUrl, type OrderDraft, type OrderParseResult } from "./import-parse";
 import { stageDrafts, type StageResult } from "./drafts-service";
 import { portalMissingFields } from "@/lib/portal/rules";
+import { getRouteAliases } from "@/lib/catalog/route-alias-server";
 
 export class OrderImportError extends Error {}
 
@@ -113,7 +114,9 @@ async function analyze(o: OrderImportOptions, file: File | null) {
   if (o.lockCustomer) {
     for (const d of drafts.filter((x) => x.customerCode !== chosen))
       errors.push({ row: d.rows[0], billCode: d.billCode, message: `mã khách ${d.customerCode} khác tài khoản đang đăng nhập (${chosen})` });
-    drafts = drafts.filter((x) => x.customerCode === chosen).map((x) => ({ ...x, assignedRouteCode: null }));
+    // Cổng khách: tuyến ghi theo tên khách thấy (hoặc mã cũ) → mã tuyến thật
+    const A = await getRouteAliases();
+    drafts = drafts.filter((x) => x.customerCode === chosen).map((x) => ({ ...x, routeCode: A.resolve(x.routeCode) ?? x.routeCode, assignedRouteCode: null }));
     // Cùng trường bắt buộc như form đặt đơn trên cổng khách
     drafts = drafts.filter((x) => {
       const miss = portalMissingFields(x);
@@ -158,6 +161,7 @@ async function analyze(o: OrderImportOptions, file: File | null) {
 
 export async function previewOrderImport(o: OrderImportOptions, file: File | null): Promise<OrderImportPreview> {
   const a = await analyze(o, file);
+  const routeLabel = o.lockCustomer ? (await getRouteAliases()).label : (c: string) => c; // cổng khách: hiện tên khách thấy
   return {
     sourceLabel: a.label,
     totalRows: a.totalRows,
@@ -170,7 +174,7 @@ export async function previewOrderImport(o: OrderImportOptions, file: File | nul
     ignoredColumns: a.parsed.ignoredColumns,
     sample: a.valid.slice(0, SAMPLE).map((d) => ({
       orderKey: d.orderKey,
-      routeCode: d.routeCode,
+      routeCode: routeLabel(d.routeCode),
       destinationIso2: d.destinationIso2,
       packages: d.packages.length,
       actualWeight: d.packages.reduce((t, p) => t + Number(p.actualWeight), 0).toFixed(3),

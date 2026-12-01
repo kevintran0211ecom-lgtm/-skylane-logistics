@@ -3,7 +3,7 @@
 // Module thật của dự án (biên dịch từ lib/*.ts)
 // =============================================================================
 const E = __M.engine, IX = __M.importExcel, V = __M.versioning, IP = __M.importParse, SF = __M.statementFmt, RF = __M.receiptFmt, P = __M.permissions;
-const SL = __M.search, TT = __M.totals, ED = __M.edit, XL = __M.excelLayout, PT = __M.priceTemplate, OT = __M.orderTemplate, GT = __M.groupTable, RS = __M.repriceSummary, QI = __M.quoteInput, SQ = __M.sellQuote, OX = __M.orderExport, QR = __M.portalRules, XE = __M.excelEdit, ZP = __M.zip, PE = __M.priceEdit;
+const SL = __M.search, TT = __M.totals, ED = __M.edit, XL = __M.excelLayout, PT = __M.priceTemplate, OT = __M.orderTemplate, GT = __M.groupTable, RS = __M.repriceSummary, QI = __M.quoteInput, SQ = __M.sellQuote, OX = __M.orderExport, QR = __M.portalRules, XE = __M.excelEdit, ZP = __M.zip, PE = __M.priceEdit, RAL = __M.routeAlias;
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -1728,7 +1728,7 @@ function vPricing() {
     <span class="flex items-center gap-1 text-sm muted" title="Bảng giá có hiệu lực trong khoảng này — chọn 1 ngày để xem bảng giá áp dụng tại ngày đó">Hiệu lực <input class="inp" type="date" data-c="ver-from" value="${esc(ui.verFrom || "")}" style="width:150px" aria-label="Hiệu lực từ ngày"> → <input class="inp" type="date" data-c="ver-to" value="${esc(ui.verTo || "")}" style="width:150px" aria-label="Hiệu lực đến ngày"></span>
     ${ui.verRoute || ui.verKind || ui.verFrom || ui.verTo ? `<button class="btn g" data-a="ver-qclear">✕ Xóa lọc</button>` : ""}<span class="ml-auto self-center text-sm muted">${list.length} bảng giá</span></div>
   <div class="card scroll"><table class="t"><thead><tr><th>#</th><th>Tuyến</th><th>Loại</th><th>Phạm vi</th><th>Chế độ</th><th>Hiệu lực</th><th class="num">Vùng / Nước</th><th>Trạng thái</th>${can("pricing.manage") ? "<th></th>" : ""}</tr></thead><tbody>
-  ${list.map((v) => `<tr class="cursor-pointer" data-a="ver-open" data-id="${v.id}"><td style="color:var(--accent)">${v.id}</td><td><b>${esc(v.routeCode)}</b></td><td>${badge(v.kind === "COST" ? "Giá gốc" : "Giá bán", v.kind === "COST" ? "warn" : "info")}</td><td>${scopeLabel(v)}</td><td>${MODE_LABEL[v.mode]}</td><td class="num">${V.viDate(v.effectiveFrom)} → ${V.viDate(v.effectiveTo)}</td><td class="num">${v.zones.length} / ${v.zones.reduce((t, z) => t + z.countries.length, 0)}</td><td>${badge(...VSTATUS[v.status || "ACTIVE"])}</td>${can("pricing.manage") ? `<td>${(v.status || "ACTIVE") === "ACTIVE" ? `<button class="btn g sm" style="color:#dc2626" data-a="cx-open" data-kind="version" data-id="${v.id}">Hủy</button>` : `<button class="btn g sm" style="color:#047857" data-a="ver-toggle" data-id="${v.id}">Khôi phục</button>`}</td>` : ""}</tr>`).join("")}
+  ${list.map((v) => `<tr class="cursor-pointer" data-a="ver-open" data-id="${v.id}"><td style="color:var(--accent)">${v.id}</td><td><b>${esc(v.routeCode)}</b>${v.kind === "SELL" && custRoute(v.routeCode) !== v.routeCode ? `<div class="text-xs" style="color:#0369a1">Khách thấy: ${esc(custRoute(v.routeCode))}</div>` : ""}</td><td>${badge(v.kind === "COST" ? "Giá gốc" : "Giá bán", v.kind === "COST" ? "warn" : "info")}</td><td>${scopeLabel(v)}</td><td>${MODE_LABEL[v.mode]}</td><td class="num">${V.viDate(v.effectiveFrom)} → ${V.viDate(v.effectiveTo)}</td><td class="num">${v.zones.length} / ${v.zones.reduce((t, z) => t + z.countries.length, 0)}</td><td>${badge(...VSTATUS[v.status || "ACTIVE"])}</td>${can("pricing.manage") ? `<td>${(v.status || "ACTIVE") === "ACTIVE" ? `<button class="btn g sm" style="color:#dc2626" data-a="cx-open" data-kind="version" data-id="${v.id}">Hủy</button>` : `<button class="btn g sm" style="color:#047857" data-a="ver-toggle" data-id="${v.id}">Khôi phục</button>`}</td>` : ""}</tr>`).join("")}
   </tbody></table></div>`;
 }
 function vVersion(v) {
@@ -1741,15 +1741,32 @@ function vVersion(v) {
   const editBar = !canEdit ? "" : `<div class="mb-3 flex flex-wrap items-center gap-2">${editing
     ? `<button class="btn" data-a="pe-save" id="pe-save" disabled>Lưu thay đổi</button><button class="btn g" data-a="pe-cancel">Hủy sửa</button>`
     : `<button class="btn o" data-a="pe-edit">✎ Sửa giá</button>`}<span class="text-xs muted">🔒 Lưu sẽ tính lại <b style="color:var(--ink)">${imp.unlocked}</b> đơn chưa khóa giá thuộc phiên bản này; <b style="color:var(--ink)">${imp.locked}</b> đơn đã khóa giá giữ nguyên.</span><span id="pe-msg" class="text-xs"></span></div>`;
+  const rt = S.routes.find((r) => r.code === v.routeCode);
+  const aliasBox = v.kind !== "SELL" ? "" : `<div class="card mb-4 p-3" style="border-color:#bae6fd;background:color-mix(in srgb,#0ea5e9 6%,transparent)"><p class="text-xs muted">🙈 Tên tuyến khách thấy (cổng khách hàng, đặt đơn, tra giá, file bảng kê) — khách không thấy mã tuyến thật <b>${esc(v.routeCode)}</b></p>
+    <div class="mt-1 flex flex-wrap items-center gap-2" id="ra-box" data-code="${esc(v.routeCode)}">${ui.raEdit === v.routeCode
+      ? `<input class="inp" id="ra-name" value="${esc(rt?.customerName || "")}" maxlength="60" placeholder="VD: Express US — để trống = hiện mã tuyến" style="width:300px"><button class="btn sm" data-a="ra-save">Lưu</button><button class="btn g sm" data-a="ra-cancel">Hủy</button>`
+      : `<b>${rt?.customerName ? esc(rt.customerName) : `<span class="muted">Chưa đặt — khách đang thấy mã ${esc(v.routeCode)}</span>`}</b>${can("pricing.manage") ? `<button class="btn o sm" data-a="ra-edit">✎ ${rt?.customerName ? "Đổi tên" : "Đặt tên cho khách"}</button>` : ""}`}</div>
+    <p class="mt-1 text-xs muted">Áp dụng cho mọi bảng giá bán của tuyến này. Nội bộ (vận đơn, giá gốc, tuyến chỉ định) vẫn dùng mã tuyến thật.</p></div>`;
   return `<button class="btn g sm mb-2" data-a="ver-back">‹ Kho bảng giá</button>` + head(`#${v.id} · ${v.routeCode}`, v.name, can("pricing.manage") ? (st === "ACTIVE" ? `<button class="btn o" style="color:#dc2626" data-a="cx-open" data-kind="version" data-id="${v.id}">Hủy bảng giá</button>` : `<button class="btn o" style="color:#047857" data-a="ver-toggle" data-id="${v.id}">Khôi phục</button>`) : "") + `
   <div class="mb-4 grid gap-3 lg:grid-cols-[1fr_320px]"><div class="card grid grid-cols-2 gap-3 p-4 text-sm sm:grid-cols-4">
     <div><p class="text-xs muted">Loại</p>${v.kind === "COST" ? "Giá gốc" : "Giá bán"}</div><div><p class="text-xs muted">Phạm vi</p>${scopeLabel(v)}</div><div><p class="text-xs muted">Chế độ</p>${MODE_LABEL[v.mode]}</div><div><p class="text-xs muted">Trạng thái</p>${badge(...VSTATUS[st])}</div>
     <div><p class="text-xs muted">Hiệu lực từ</p>${V.viDate(v.effectiveFrom)}</div><div><p class="text-xs muted">Đến</p>${v.effectiveTo ? V.viDate(v.effectiveTo) : "Không thời hạn"}</div><div class="col-span-2"><p class="text-xs muted">Ghi chú</p>${esc(v.note)}</div></div>
     <div class="card p-4 text-sm"><p class="mb-2 font-medium">Lịch sử phiên bản</p>${hist.map((h) => `<div class="flex justify-between gap-2 py-0.5"><a href="#bang-gia" data-a="ver-open" data-id="${h.id}" style="color:${h.id === v.id ? "var(--ink)" : "var(--accent)"};font-weight:${h.id === v.id ? 600 : 400}">#${h.id} · ${V.viDate(h.effectiveFrom)} → ${V.viDate(h.effectiveTo)}</a>${badge(...VSTATUS[h.status || "ACTIVE"])}</div>`).join("")}</div></div>
   <div class="mb-3 flex flex-wrap gap-2">${v.zones.map((z) => `<span class="card px-3 py-1.5 text-sm"><b>${z.zoneCode}</b> <span class="muted">${z.countries.join(", ")}</span></span>`).join("")}</div>
-  <div id="pe-box" data-id="${v.id}">${editBar}
+  ${aliasBox}<div id="pe-box" data-id="${v.id}">${editBar}
   ${weights.length ? `<h3 class="mb-2 font-semibold">Ma trận — giá trọn mốc (VND)</h3><div class="card scroll mb-4" style="max-height:420px"><table class="t"><thead><tr><th>Mốc ≤ kg</th>${v.zones.map((z) => `<th class="num">${z.zoneCode}<div class="font-normal">${z.countries.slice(0, 3).join(", ")}${z.countries.length > 3 ? "…" : ""}</div></th>`).join("")}</tr></thead><tbody>${weights.map((w) => `<tr><td class="num" style="text-align:left"><b>${kg(w)}</b></td>${v.zones.map((z, zi) => { const t = z.matrix.find((m) => Number(m.weightMax) === w); return `<td class="num">${cellHtml(t, `m:${zi}:${z.matrix.indexOf(t)}`, t?.price)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
   ${ranges.length ? `<h3 class="mb-2 font-semibold">Theo kg — đơn giá/kg (VND)</h3><div class="card scroll"><table class="t"><thead><tr><th>Khoảng cân</th>${v.zones.map((z) => `<th class="num">${z.zoneCode}</th>`).join("")}</tr></thead><tbody>${ranges.map((r) => `<tr><td>&gt; ${kg(r.weightMin) === "–" ? "0" : kg(r.weightMin)} ${r.weightMax ? "– " + kg(r.weightMax) : "trở lên"} kg</td>${v.zones.map((z, zi) => { const t = z.perKg.find((p) => p.weightMin === r.weightMin && p.weightMax === r.weightMax); return `<td class="num">${cellHtml(t, `k:${zi}:${z.perKg.indexOf(t)}`, t?.unitPrice)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</div>`;
+}
+// ---- Tên tuyến khách thấy (logic thật lib/catalog/route-alias.ts) — khách không thấy mã tuyến thật
+const routeAliases = () => RAL.buildRouteAliases(S.routes.map((r) => ({ routeCode: r.code, customerName: r.customerName || null })));
+const custRoute = (code) => routeAliases().label(code);
+/** Đặt tên khách thấy cho tuyến; trả lỗi (chuỗi) nếu trùng */
+function setRouteCustomerName(code, name) {
+  const clean = String(name || "").trim().replace(/\s+/g, " ");
+  const err = RAL.validateCustomerRouteName(clean, code, S.routes.map((r) => ({ routeCode: r.code, customerName: r.customerName || null })));
+  if (err) return err;
+  S.routes.find((r) => r.code === code).customerName = clean || null;
+  return null;
 }
 // ---- Sửa giá trong phiên bản — logic thật lib/pricing/price-edit.ts; đơn đã khóa giá giữ nguyên
 /** Đơn thuộc phiên bản: đúng tuyến (giá gốc theo tuyến chỉ định), đúng phạm vi, ngày tính giá trong hiệu lực */
@@ -1928,7 +1945,7 @@ async function statementXlsxBuffer(s) {
   const wb = new ExcelJS.Workbook();
   XL.layoutStatementSheet(wb, {
     statementNo: s.no, name: s.name, customerName: c.name, currency: "VND", totalAmount: s.total, status: s.status, cancelReason: s.cancelReason,
-    items: s.items.map((i) => ({ lineNo: i.line, shippedDate: i.date, billCode: i.bill, trackingNumber: i.tracking || null, destinationIso2: i.iso2, receiverName: i.receiver || null, packageCount: i.pkgs, billedWeight: i.billed, routeCode: i.route, totalAmount: i.amount, note: i.note || null })),
+    items: s.items.map((i) => ({ lineNo: i.line, shippedDate: i.date, billCode: i.bill, trackingNumber: i.tracking || null, destinationIso2: i.iso2, receiverName: i.receiver || null, packageCount: i.pkgs, billedWeight: i.billed, routeCode: custRoute(i.route), totalAmount: i.amount, note: i.note || null })),
   }, images);
   return new Uint8Array(await wb.xlsx.writeBuffer());
 }
@@ -2023,7 +2040,7 @@ function vStatement(s) {
     <p style="text-align:center;font-size:26px;font-weight:700;margin:0 0 8px">BẢNG KÊ CHI TIẾT CƯỚC VẬN CHUYỂN</p>
     <p style="font-size:15px;font-weight:700;margin:0 0 6px"><span style="display:inline-block;width:150px;text-align:center">Tên khách hàng:</span>${esc(c.name)}</p>
     <table style="width:100%;border-collapse:collapse;font-size:14px"><thead><tr>${H.map((h) => `<th style="font-weight:700">${h}</th>`).join("")}</tr></thead><tbody>
-    ${s.items.map((i) => `<tr><td style="text-align:center">${i.line}</td><td style="text-align:center">${i.date}</td><td>${esc(i.bill)}</td><td>${esc(i.tracking)}</td><td>${i.iso2}</td><td>${esc(i.receiver)}</td><td style="text-align:right">${i.pkgs}</td><td style="text-align:right">${Number(i.billed).toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td><td>${esc(i.route)}</td><td style="text-align:right">${money(i.amount)}</td><td>${esc(i.note)}</td></tr>`).join("")}
+    ${s.items.map((i) => `<tr><td style="text-align:center">${i.line}</td><td style="text-align:center">${i.date}</td><td>${esc(i.bill)}</td><td>${esc(i.tracking)}</td><td>${i.iso2}</td><td>${esc(i.receiver)}</td><td style="text-align:right">${i.pkgs}</td><td style="text-align:right">${Number(i.billed).toLocaleString("vi-VN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</td><td title="${custRoute(i.route) !== i.route ? `Mã tuyến thật: ${esc(i.route)}` : ""}">${esc(custRoute(i.route))}</td><td style="text-align:right">${money(i.amount)}</td><td>${esc(i.note)}</td></tr>`).join("")}
     <tr><td colspan="8" style="border:0"></td><td style="text-align:center;font-weight:700">TỔNG</td><td style="text-align:right;font-weight:700">${money(s.total)}</td><td style="text-align:center;font-weight:700">VND</td></tr></tbody></table>
     <p style="font-weight:700;margin:22px 0 4px">&nbsp;&nbsp;LƯU Ý:</p>${NOTES.map((n) => `<p style="margin:0 0 4px">${n}</p>`).join("")}
     <div style="display:flex;gap:32px;align-items:flex-start;margin-top:20px"><div style="line-height:1.7"><p style="margin:0">Quý công ty vui lòng thanh toán theo tài khoản dưới đây:</p><p style="margin:0;font-weight:700">TÀI KHOẢN NHẬN TIỀN:</p><p style="margin:0">Tên người nhận: ${SF.BANK.accountName}</p><p style="margin:0">Ngân hàng: ${SF.BANK.bankName}</p><p style="margin:0">Số tài khoản: ${SF.BANK.accountNo}</p><p style="margin:0">Nội dung chuyển khoản: ${s.no}</p></div>
@@ -2263,8 +2280,8 @@ async function logsXlsx() {
 }
 function vRoutes() {
   const m = can("catalog.manage");
-  return head("Tuyến vận chuyển", "Loại hình dịch vụ quyết định làm tròn; cách tính cân & DIM quyết định cân quy đổi.", m ? `<button class="btn" data-a="ro-edit" data-id="">+ Thêm tuyến vận chuyển</button>` : "") + `<div class="card scroll"><table class="t"><thead><tr><th>Mã tuyến</th><th>NCC</th><th>Dịch vụ</th><th>Làm tròn</th><th>Cách tính cân</th><th class="num">DIM</th><th>Trạng thái</th>${m ? "<th></th>" : ""}</tr></thead><tbody>
-  ${[...S.routes].sort((a, b) => isOn(b) - isOn(a)).map((r) => `<tr ${offRow(r)}><td><b>${esc(r.code)}</b></td><td>${esc(r.supplier)}</td><td>${badge(r.service, "info")}</td><td class="text-xs muted">${SVC_ROUND[r.service]}</td><td>${r.mode === "ACTUAL_ONLY" ? badge("Chỉ cân thực", "warn") : badge("Max(thực, thể tích)")}</td><td class="num" style="${r.mode === "ACTUAL_ONLY" ? "text-decoration:line-through;color:var(--muted)" : ""}">${Number(r.dim).toLocaleString("vi-VN")}</td><td>${stateCell(r)}</td>${m ? `<td class="whitespace-nowrap">${isOn(r) ? `<button class="btn g sm" data-a="ro-edit" data-id="${esc(r.code)}">Sửa</button>` : ""}${cxBtns("route", r, r.code)}</td>` : ""}</tr>`).join("")}</tbody></table></div>
+  return head("Tuyến vận chuyển", "Loại hình dịch vụ quyết định làm tròn; cách tính cân & DIM quyết định cân quy đổi.", m ? `<button class="btn" data-a="ro-edit" data-id="">+ Thêm tuyến vận chuyển</button>` : "") + `<div class="card scroll"><table class="t"><thead><tr><th>Mã tuyến</th><th title="Tên tuyến hiển thị cho khách (cổng khách hàng, bảng kê)">Khách thấy</th><th>NCC</th><th>Dịch vụ</th><th>Làm tròn</th><th>Cách tính cân</th><th class="num">DIM</th><th>Trạng thái</th>${m ? "<th></th>" : ""}</tr></thead><tbody>
+  ${[...S.routes].sort((a, b) => isOn(b) - isOn(a)).map((r) => `<tr ${offRow(r)}><td><b>${esc(r.code)}</b></td><td>${r.customerName ? `<b style="color:#0369a1">${esc(r.customerName)}</b>` : `<span class="muted" title="Chưa đặt — khách thấy mã tuyến">${esc(r.code)}</span>`}</td><td>${esc(r.supplier)}</td><td>${badge(r.service, "info")}</td><td class="text-xs muted">${SVC_ROUND[r.service]}</td><td>${r.mode === "ACTUAL_ONLY" ? badge("Chỉ cân thực", "warn") : badge("Max(thực, thể tích)")}</td><td class="num" style="${r.mode === "ACTUAL_ONLY" ? "text-decoration:line-through;color:var(--muted)" : ""}">${Number(r.dim).toLocaleString("vi-VN")}</td><td>${stateCell(r)}</td>${m ? `<td class="whitespace-nowrap">${isOn(r) ? `<button class="btn g sm" data-a="ro-edit" data-id="${esc(r.code)}">Sửa</button>` : ""}${cxBtns("route", r, r.code)}</td>` : ""}</tr>`).join("")}</tbody></table></div>
   <p class="mt-2 text-xs muted">Đổi DIM hoặc cách tính cân sẽ tính lại ngay các đơn chưa khóa giá dùng tuyến này (cả tuyến vận chuyển lẫn tuyến chỉ định).</p>`;
 }
 
@@ -2488,6 +2505,14 @@ const A = {
   "ver-back": () => { ui.ver = null; ui.verEdit = null; render(); },
   "ver-qclear": () => { ui.verRoute = ui.verKind = ui.verFrom = ui.verTo = ""; render(); },
   "pe-edit": () => { ui.verEdit = ui.ver; render(); },
+  "ra-edit": () => { ui.raEdit = $("#ra-box").dataset.code; render(); $("#ra-name")?.focus(); },
+  "ra-cancel": () => { ui.raEdit = null; render(); },
+  "ra-save": () => {
+    const code = $("#ra-box").dataset.code, name = $("#ra-name").value, err = setRouteCustomerName(code, name);
+    if (err) return toast(err + ".", "bad");
+    ui.raEdit = null; save(); render();
+    toast(name.trim() ? `Khách sẽ thấy tuyến ${code} là “${name.trim().replace(/\s+/g, " ")}”.` : `Đã bỏ tên cho khách — khách thấy mã tuyến ${code}.`);
+  },
   "pe-cancel": () => { ui.verEdit = null; render(); },
   "pe-save": () => peSave(),
   "ver-toggle": (el) => {
@@ -2755,6 +2780,7 @@ const A = {
     <div class="grid gap-3 sm:grid-cols-2">
     <label class="f"><span>Mã tuyến *</span><input class="inp uppercase" name="code" value="${esc(r.code)}" ${isNew ? "" : "readonly"} placeholder="VD: UPS HAN S6000"><span class="text-xs muted">Phải trùng tên tuyến trong file bảng giá & cột Tuyến vận chuyển của đơn.</span></label>
     <label class="f"><span>Nhà cung cấp (NCC) *</span><input class="inp uppercase" name="supplier" value="${esc(r.supplier || "")}" list="ro-sups" placeholder="VD: YUN"><datalist id="ro-sups">${sups.map((x) => `<option value="${esc(x)}">`).join("")}</datalist></label></div>
+    <label class="f"><span>Tên tuyến hiển thị cho khách</span><input class="inp" name="customerName" value="${esc(r.customerName || "")}" maxlength="60" placeholder="VD: Express US"><span class="text-xs muted">Khách (cổng khách hàng, bảng kê) thấy tên này thay mã tuyến thật. Để trống = hiện mã tuyến.</span></label>
     <label class="f"><span>Loại hình dịch vụ</span><select class="inp" name="service">${["EPK", "CPN", "CT"].map((s) => `<option value="${s}" ${s === r.service ? "selected" : ""}>${s} — ${SVC_ROUND[s]}</option>`).join("")}</select></label>
     <fieldset class="card grid gap-2 p-3"><legend class="px-1 text-sm font-medium">Cách tính cân (weight_calc_mode)</legend>
     <label class="flex items-start gap-2 text-sm"><input type="radio" name="mode" value="MAX_ACTUAL_VOL" ${r.mode === "MAX_ACTUAL_VOL" ? "checked" : ""}><span><b>Lấy max (cân thực, thể tích)</b><br><span class="text-xs muted">So sánh cân thực với D×R×C / DIM</span></span></label>
@@ -2770,8 +2796,11 @@ const A = {
     if (!box.dataset.id && r) return toast(`Tuyến ${code} đã tồn tại.`, "bad");
     const dim = IX.parseNumberCell($("[name=dim]", box).value.trim(), "price");
     if (!dim || dim === "0") return toast("Hệ số DIM phải lớn hơn 0.", "bad");
+    const cn = $("[name=customerName]", box).value;
+    const cnErr = RAL.validateCustomerRouteName(cn, code, S.routes.map((x) => ({ routeCode: x.code, customerName: x.customerName || null })));
+    if (cnErr) return toast(`Tên cho khách: ${cnErr}.`, "bad");
     if (!r) S.routes.push((r = { code, name: code }));
-    Object.assign(r, { supplier, service: $("[name=service]", box).value, mode: $("[name=mode]:checked", box).value, dim });
+    Object.assign(r, { supplier, service: $("[name=service]", box).value, mode: $("[name=mode]:checked", box).value, dim, customerName: cn.trim().replace(/\s+/g, " ") || null });
     const rr = repriceWhere(S, (o) => o.route === r.code || o.assigned === r.code);
     save(); closeDialog(); render(); toast(box.dataset.id ? `Đã lưu ${r.code}; ${RS.repriceMessage(rr) || "không có đơn nào dùng tuyến này"}.` : `Đã thêm tuyến ${r.code} (${r.supplier} · ${r.service}).${rr.repriced ? ` ${RS.repriceMessage(rr)}.` : ""}`);
   },

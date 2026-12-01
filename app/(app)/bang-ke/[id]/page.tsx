@@ -13,12 +13,13 @@ import { formatMoney } from "@/lib/utils";
 import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { CancelStatement } from "./cancel-statement";
+import { getRouteAliases } from "@/lib/catalog/route-alias-server";
 
 export default async function StatementDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const user = await requirePage("statements.view");
   const id = Number((await params).id);
   if (!Number.isInteger(id) || id <= 0) notFound();
-  const st = await getStatement(id);
+  const [st, aliases] = await Promise.all([getStatement(id), getRouteAliases()]);
   if (!st || (user.saleScope && st.saleUserId !== user.saleScope)) notFound();
   const cur = st.currency === "USD" ? "USD" : "VND";
   const cancelled = st.status === "CANCELLED";
@@ -104,7 +105,9 @@ export default async function StatementDetailPage({ params }: { params: Promise<
                   <td>{it.receiverName}</td>
                   <td className="text-center tabular-nums">{it.packageCount}</td>
                   <td className="text-center tabular-nums">{formatKg(it.billedWeight)}</td>
-                  <td className="text-center">{it.routeCode}</td>
+                  <td className="text-center" title={aliases.label(it.routeCode) !== it.routeCode ? `Mã tuyến thật: ${it.routeCode}` : undefined}>
+                    {aliases.label(it.routeCode)}
+                  </td>
                   <td className="text-right tabular-nums">{formatMoney(it.totalAmount, cur)}</td>
                   <td>{it.snapshot?.note}</td>
                 </tr>

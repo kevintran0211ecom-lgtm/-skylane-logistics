@@ -80,6 +80,9 @@ const EYE = [
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.9 4.2A10 10 0 0 1 12 4c6.4 0 10 8 10 8a17 17 0 0 1-2.2 3.2M6.6 6.6A17 17 0 0 0 2 12s3.6 8 10 8a9.7 9.7 0 0 0 5.4-1.6"/><path d="M14.1 14.1a3 3 0 1 1-4.2-4.2"/><path d="m2 2 20 20"/></svg>',
 ];
+/** Tên tuyến khách thấy thay mã tuyến thật — logic thật lib/catalog/route-alias.ts */
+const pRA = () => __M.routeAlias.buildRouteAliases(S.routes.map((r) => ({ routeCode: r.code, customerName: r.customerName || null })));
+const rlab = (c) => (c ? pRA().label(c) : c), rres = (x) => pRA().resolve(x) ?? x;
 const pCard = (inner) => `<div class="flex min-h-screen items-center justify-center p-4" style="background:var(--soft)"><div class="w-full max-w-sm"><div class="card p-8">${inner}</div><div class="mt-3">${demoBar()}</div></div></div>`;
 function pLoginScreen() {
   return pCard(`<div class="mb-6 flex flex-col items-center gap-2 text-center"><img src="${LOGO}" alt="SkyLane Logistics" width="72" height="68"><h1 class="text-lg font-semibold">Cổng khách hàng SkyLane</h1><p class="text-sm muted">Đặt đơn, theo dõi vận đơn và công nợ</p></div>
@@ -130,7 +133,7 @@ function vPHome() {
     ${stat("Tổng vận đơn", os.length, "Tất cả vận đơn đã xác nhận", "#kh-van-don")}</div>
   <div class="grid gap-4 lg:grid-cols-[260px_1fr]"><div class="card p-4"><p class="mb-2 font-medium">Vận đơn theo trạng thái</p>${STATUSES.map((st) => `<div class="flex items-center justify-between py-1">${badge(st, P_TONE[st])}<b>${os.filter((o) => o.status === st).length}</b></div>`).join("")}</div>
   <div><p class="mb-2 font-medium">Vận đơn gần đây</p><div class="card scroll"><table class="t"><thead><tr><th>Mã vận đơn</th><th>Tuyến</th><th>Điểm đến</th><th>Trạng thái</th><th>Ngày gửi</th><th class="num">Cân tính phí</th><th class="num">Thành tiền</th></tr></thead><tbody>
-  ${recent.map((o) => `<tr><td><b>${esc(o.bill)}</b></td><td>${esc(o.route)}</td><td>${o.iso2}</td><td>${badge(o.status, P_TONE[o.status])}</td><td class="num">${V.viDate(pd(o))}</td><td class="num">${kg(o.billed)}</td><td class="num font-semibold">${money(o.sell)}</td></tr>`).join("") || `<tr><td colspan="7" class="py-6 text-center muted">Chưa có vận đơn — bấm “Đặt đơn”.</td></tr>`}
+  ${recent.map((o) => `<tr><td><b>${esc(o.bill)}</b></td><td>${esc(rlab(o.route))}</td><td>${o.iso2}</td><td>${badge(o.status, P_TONE[o.status])}</td><td class="num">${V.viDate(pd(o))}</td><td class="num">${kg(o.billed)}</td><td class="num font-semibold">${money(o.sell)}</td></tr>`).join("") || `<tr><td colspan="7" class="py-6 text-center muted">Chưa có vận đơn — bấm “Đặt đơn”.</td></tr>`}
   </tbody></table></div></div></div>`;
 }
 
@@ -140,11 +143,11 @@ const preq = (f) => (QR.PORTAL_REQUIRED.includes(f) ? `${PF[f]} *` : PF[f]);
 function pOrderFormHtml({ values = {}, packages = [], mode = "create", id = "", readOnly = false, routes }) {
   const dis = readOnly ? "disabled" : "";
   const inp = (f, extra = "") => `<label class="f"><span>${preq(f)}</span><input class="inp" name="${f}" value="${esc(values[f] || "")}" ${dis} ${extra}><span class="text-xs" style="color:#dc2626" data-err="${f}"></span></label>`;
-  const opts = routes.map((r) => `<option value="${esc(r.code)}" ${r.code === values.routeCode ? "selected" : ""}>${esc(r.code)} (${r.service})</option>`).join("");
+  const opts = routes.map((r) => `<option value="${esc(rlab(r.code))}" ${rlab(r.code) === values.routeCode ? "selected" : ""}>${esc(rlab(r.code))} (${r.service})</option>`).join("");
   return `<form id="f-por" class="grid gap-4" data-mode="${mode}" data-id="${id}" onsubmit="return false"><div id="p-por-err"></div>
     ${readOnly ? `<div class="card p-3 text-sm" style="background:#fef3c7;color:#78350f">${typeof readOnly === "string" ? esc(readOnly) : "Đơn này không sửa được nữa (SkyLane đã nhận kho hoặc chốt giá). Liên hệ SkyLane nếu cần điều chỉnh."}</div>` : ""}
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">${inp("billCode", mode === "order" ? 'readonly style="background:var(--soft)"' : 'placeholder="Mã vận đơn của bạn"')}${inp("trackingNumber")}
-      <label class="f"><span>${preq("routeCode")}</span><select class="inp" name="routeCode" ${dis}><option value="">— Chọn tuyến —</option>${values.routeCode && !routes.some((r) => r.code === values.routeCode) ? `<option selected>${esc(values.routeCode)}</option>` : ""}${opts}</select><span class="text-xs" style="color:#dc2626" data-err="routeCode"></span></label>
+      <label class="f"><span>${preq("routeCode")}</span><select class="inp" name="routeCode" ${dis}><option value="">— Chọn tuyến —</option>${values.routeCode && !routes.some((r) => rlab(r.code) === values.routeCode) ? `<option selected>${esc(values.routeCode)}</option>` : ""}${opts}</select><span class="text-xs" style="color:#dc2626" data-err="routeCode"></span></label>
       ${inp("destinationIso2", 'maxlength="2" placeholder="US" class="inp uppercase"')}</div>
     <fieldset class="card grid gap-2 p-3" ${dis}><legend class="px-1 text-sm font-medium">${PF.packages} *</legend>${pkHead}<div id="pks" class="grid gap-2">${(packages.length ? packages : [{}]).map(pkRow).join("")}</div>${readOnly ? "" : `<div><button type="button" class="btn o sm" data-a="pk-add">+ Thêm kiện</button></div>`}<span class="text-xs" style="color:#dc2626" data-err="packages"></span></fieldset>
     <fieldset class="grid gap-3 sm:grid-cols-3"><legend class="mb-1 text-sm font-semibold">Người nhận</legend>${inp("receiverName")}${inp("receiverPhone", 'inputmode="tel"')}${inp("receiverEmail", 'type="email"')}<div class="sm:col-span-3">${inp("receiverAddress")}</div>${inp("receiverCity")}${inp("receiverState")}${inp("receiverPostalCode")}</fieldset>
@@ -183,7 +186,7 @@ function pSave() {
   if (read.error) return pShowErrors({ error: read.error, fieldErrors: { packages: read.error } });
   const r = QR.parsePortalOrder(read.form);
   if (!r.ok) return pShowErrors(r);
-  const d = r.data;
+  const d = { ...r.data, routeCode: rres(r.data.routeCode) }; // tên khách thấy → mã tuyến thật
   if (!S.routes.some((x) => x.code === d.routeCode)) return pShowErrors({ error: "Tuyến không còn hoạt động.", fieldErrors: { routeCode: "Chọn tuyến khác" } });
   const key = `${s.code}|${d.billCode}`;
   if (read.mode === "create") {
@@ -225,7 +228,7 @@ function vPImport() {
     ${!a ? "" : `<div class="grid gap-2 text-sm"><p>${badge(`${a.valid.length} đơn hợp lệ · ${a.valid.reduce((t, d) => t + d.packages.length, 0)} kiện`, "ok")} ${a.dup.length ? badge(`${a.dup.length} mã đã có`, "warn") : ""} ${a.errors.length ? badge(`${a.errors.length} dòng lỗi`, "bad") : ""}</p>
       ${a.errors.length ? `<details open><summary class="cursor-pointer font-medium" style="color:#dc2626">Dòng lỗi (sẽ không được gửi — sửa file rồi kiểm tra lại)</summary><ul class="mt-1 list-disc pl-5 text-xs">${a.errors.map((e) => `<li>${e.row > 0 ? `Dòng ${e.row}` : ""}${e.billCode ? ` · ${esc(e.billCode)}` : ""}: ${esc(e.message)}</li>`).join("")}</ul></details>` : ""}
       ${a.dup.length ? `<p class="text-xs muted">Mã trùng (bỏ qua): ${a.dup.map((k) => esc(k.split("|")[1])).join(", ")}</p>` : ""}
-      ${a.valid.length ? `<div class="card scroll"><table class="t"><thead><tr><th>Mã vận đơn</th><th>Tuyến</th><th>Điểm đến</th><th class="num">Số kiện</th><th class="num">Cân nặng (kg)</th></tr></thead><tbody>${a.valid.map((d) => `<tr><td><b>${esc(d.billCode)}</b></td><td>${esc(d.routeCode)}</td><td>${d.destinationIso2}</td><td class="num">${d.packages.length}</td><td class="num">${kg(d.packages.reduce((t, p) => t + Number(p.actualWeight), 0))}</td></tr>`).join("")}</tbody></table></div>` : ""}</div>`}
+      ${a.valid.length ? `<div class="card scroll"><table class="t"><thead><tr><th>Mã vận đơn</th><th>Tuyến</th><th>Điểm đến</th><th class="num">Số kiện</th><th class="num">Cân nặng (kg)</th></tr></thead><tbody>${a.valid.map((d) => `<tr><td><b>${esc(d.billCode)}</b></td><td>${esc(rlab(d.routeCode))}</td><td>${d.destinationIso2}</td><td class="num">${d.packages.length}</td><td class="num">${kg(d.packages.reduce((t, p) => t + Number(p.actualWeight), 0))}</td></tr>`).join("")}</tbody></table></div>` : ""}</div>`}
   </div>`;
 }
 function pAnalyze() {
@@ -234,7 +237,7 @@ function pAnalyze() {
   const keys = usedKeys(), errors = [...res.errors], valid = [], dup = [];
   for (const d0 of res.drafts) {
     if (d0.customerCode !== s.code) { errors.push({ row: d0.rows[0], billCode: d0.billCode, message: `mã khách ${d0.customerCode} khác tài khoản đang đăng nhập (${s.code})` }); continue; }
-    const d = { ...d0, assignedRouteCode: null }, bad = [];
+    const d = { ...d0, routeCode: rres(d0.routeCode), assignedRouteCode: null }, bad = [];
     if (!S.routes.some((r) => r.code === d.routeCode)) bad.push(`tuyến ${d.routeCode} chưa có`);
     const miss = QR.portalMissingFields(d);
     if (miss.length) bad.push(`thiếu ${miss.join(", ")}`);
@@ -275,7 +278,7 @@ function pRows() {
   f.sel ||= new Set(); f.size ||= 100; f.route ??= ""; f.iso2 ??= ""; f.sort ??= ""; f.dir ??= "desc";
   const hit = (bill, tracking) => m.kind === "none" || (m.kind === "codes" ? m.codes.includes(bill) || m.codes.includes((tracking || "").toUpperCase()) : `${bill} ${tracking || ""}`.toLowerCase().includes(m.term.toLowerCase()));
   const inDate = (d) => (!f.from || d >= f.from) && (!f.to || d <= f.to);
-  const quick = (route, iso2) => (!f.route || route === f.route) && (!f.iso2 || iso2 === f.iso2);
+  const quick = (route, iso2) => (!f.route || rlab(route) === f.route) && (!f.iso2 || iso2 === f.iso2);
   const allOrders = pOrders(s.code), allDrafts = pDraftsOf(s.code).filter((d) => d.status !== "DA_XAC_NHAN");
   const orders = allOrders.filter((o) => hit(o.bill, o.tracking) && inDate(pd(o)) && quick(o.route, o.iso2));
   const drafts = allDrafts.filter((d) => hit(d.d.billCode, d.d.trackingNumber) && inDate(dayVi(d.at)) && quick(d.d.routeCode, d.d.destinationIso2));
@@ -284,15 +287,15 @@ function pRows() {
   for (const d of drafts) counts[d.status] = (counts[d.status] || 0) + 1;
   const isDraft = f.tab === "CHO_XAC_NHAN" || f.tab === "DA_LOAI";
   const SORT = isDraft
-    ? { bill: (x) => x.d.billCode, tracking: (x) => x.d.trackingNumber || "", route: (x) => x.d.routeCode, iso2: (x) => x.d.destinationIso2, date: (x) => x.at, receiver: (x) => fold(x.d.receiverName), goods: (x) => fold(x.d.goodsDescription), pkgs: (x) => x.d.packages.length, actual: (x) => x.d.packages.reduce((t, p) => t + Number(p.actualWeight || 0), 0) }
-    : { bill: (o) => o.bill, tracking: (o) => o.tracking || "", route: (o) => o.route, iso2: (o) => o.iso2, status: (o) => STATUSES.indexOf(o.status), date: (o) => pd(o), receiver: (o) => fold(o.receiver), goods: (o) => fold(o.goodsVi || o.goodsEn), pkgs: (o) => o.packages.length, actual: (o) => Number(o.actual), vol: (o) => Number(o.vol), billed: (o) => Number(o.billed), sell: (o) => Number(o.sell), debt: (o) => o.debt };
+    ? { bill: (x) => x.d.billCode, tracking: (x) => x.d.trackingNumber || "", route: (x) => rlab(x.d.routeCode), iso2: (x) => x.d.destinationIso2, date: (x) => x.at, receiver: (x) => fold(x.d.receiverName), goods: (x) => fold(x.d.goodsDescription), pkgs: (x) => x.d.packages.length, actual: (x) => x.d.packages.reduce((t, p) => t + Number(p.actualWeight || 0), 0) }
+    : { bill: (o) => o.bill, tracking: (o) => o.tracking || "", route: (o) => rlab(o.route), iso2: (o) => o.iso2, status: (o) => STATUSES.indexOf(o.status), date: (o) => pd(o), receiver: (o) => fold(o.receiver), goods: (o) => fold(o.goodsVi || o.goodsEn), pkgs: (o) => o.packages.length, actual: (o) => Number(o.actual), vol: (o) => Number(o.vol), billed: (o) => Number(o.billed), sell: (o) => Number(o.sell), debt: (o) => o.debt };
   const key = SORT[f.sort], dir = f.dir === "asc" ? 1 : -1;
   const base = isDraft ? drafts.filter((d) => d.status === f.tab) : orders.filter((o) => !f.tab || o.status === f.tab);
   const list = base.sort(key
     ? (a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : 0) * dir || b.id - a.id; }
     : isDraft ? (a, b) => (a.at < b.at ? 1 : -1) : (a, b) => (pd(a) < pd(b) ? 1 : pd(a) > pd(b) ? -1 : b.id - a.id));
   // Danh sách gợi ý cho ô lọc (lấy từ đơn của chính khách)
-  const routeOpts = [...new Set([...allOrders.map((o) => o.route), ...allDrafts.map((d) => d.d.routeCode)].filter(Boolean))].sort().map((r) => { const x = S.routes.find((y) => y.code === r); return [r, x ? `${r} · ${x.service}` : r]; });
+  const routeOpts = [...new Set([...allOrders.map((o) => o.route), ...allDrafts.map((d) => d.d.routeCode)].filter(Boolean))].map((r) => { const x = S.routes.find((y) => y.code === r); return [rlab(r), x ? `${rlab(r)} · ${x.service}` : rlab(r)]; }).sort((a, b) => a[0].localeCompare(b[0]));
   const isoOpts = [...new Set([...allOrders.map((o) => o.iso2), ...allDrafts.map((d) => d.d.destinationIso2)].filter(Boolean))].sort().map((c) => [c, ISO_NAME[c] ? `${c} — ${ISO_NAME[c]}` : c]);
   return { f, counts, isDraft, list, routeOpts, isoOpts, missing: m.kind === "codes" ? SL.missingCodes(m.codes, [...allOrders.flatMap((o) => [o.bill, o.tracking]), ...allDrafts.flatMap((d) => [d.d.billCode, d.d.trackingNumber])]) : [] };
 }
@@ -317,8 +320,8 @@ function vPOrders() {
   const tick = (k, label) => `<td class="fz fzc"><input type="checkbox" data-pc="p-sel" value="${k}" ${f.sel.has(k) ? "checked" : ""} aria-label="Chọn ${esc(label)}"></td>`;
   const trOpen = (k) => `<tr data-pk="${k}" class="${f.sel.has(k) ? "sel" : ""}" style="cursor:context-menu;${f.sel.has(k) ? "background:var(--soft)" : ""}">`;
   const rowsHtml = isDraft
-    ? page.map((x) => { const d = x.d, k = `d:${x.id}`, w = d.packages.reduce((t, p) => t + Number(p.actualWeight || 0), 0), st = x.status === "CHO_XAC_NHAN" ? "Chờ xác nhận" : "Đã hủy / từ chối"; return `${trOpen(k)}${tick(k, d.billCode)}<td class="fz fz2 fzl whitespace-nowrap"><a href="#kh-van-don" data-a="p-open" data-k="draft" data-id="${x.id}" style="color:var(--accent);font-weight:600">${esc(d.billCode)}</a></td><td class="whitespace-nowrap" style="font-family:ui-monospace,monospace;font-size:12px">${esc(d.trackingNumber || "")}</td><td>${esc(d.routeCode)}</td><td>${d.destinationIso2}</td><td>${badge(st, P_TONE[st])}</td><td class="truncate" style="max-width:150px" title="${esc(d.receiverName)}">${esc(d.receiverName || "–")}</td><td class="truncate" style="max-width:150px" title="${esc(d.goodsDescription)}">${esc(d.goodsDescription || "–")}</td><td class="num">${dtVi(x.at)}</td><td class="num">${d.packages.length}</td><td class="num">${kg(w)}</td><td class="text-xs muted">${esc(x.reason || (x.status === "CHO_XAC_NHAN" && !s.viewAs ? "Sửa được" : ""))}</td></tr>`; }).join("")
-    : page.map((o) => { const k = `o:${o.id}`; return `${trOpen(k)}${tick(k, o.bill)}<td class="fz fz2 fzl whitespace-nowrap"><a href="#kh-van-don" data-a="p-open" data-k="order" data-id="${o.id}" style="color:var(--accent);font-weight:600">${esc(o.bill)}</a></td><td class="whitespace-nowrap" style="font-family:ui-monospace,monospace;font-size:12px">${esc(o.tracking || "")}</td><td>${esc(o.route)}</td><td>${o.iso2}</td><td>${badge(o.status, P_TONE[o.status])}</td><td class="truncate" style="max-width:150px" title="${esc(o.receiver)}">${esc(o.receiver || "–")}</td><td class="truncate" style="max-width:150px" title="${esc([o.goodsVi, o.goodsEn].filter(Boolean).join(" / "))}">${esc(o.goodsVi || o.goodsEn || "–")}</td><td class="num">${V.viDate(pd(o))}</td><td class="num">${o.packages.length}</td><td class="num">${kg(o.actual)}</td><td class="num">${kg(o.vol)}</td><td class="num font-semibold">${kg(o.billed)}</td><td class="num font-semibold">${money(o.sell)}</td><td>${badge(o.debt === "xuất bảng kê" ? "Chưa thanh toán" : o.debt, DEBT_TONE[o.debt])}</td><td>${editable(o) ? `<button class="btn g sm" data-a="p-open" data-k="order" data-id="${o.id}" title="Sửa đơn">✎</button>` : ""}</td></tr>`; }).join("");
+    ? page.map((x) => { const d = x.d, k = `d:${x.id}`, w = d.packages.reduce((t, p) => t + Number(p.actualWeight || 0), 0), st = x.status === "CHO_XAC_NHAN" ? "Chờ xác nhận" : "Đã hủy / từ chối"; return `${trOpen(k)}${tick(k, d.billCode)}<td class="fz fz2 fzl whitespace-nowrap"><a href="#kh-van-don" data-a="p-open" data-k="draft" data-id="${x.id}" style="color:var(--accent);font-weight:600">${esc(d.billCode)}</a></td><td class="whitespace-nowrap" style="font-family:ui-monospace,monospace;font-size:12px">${esc(d.trackingNumber || "")}</td><td>${esc(rlab(d.routeCode))}</td><td>${d.destinationIso2}</td><td>${badge(st, P_TONE[st])}</td><td class="truncate" style="max-width:150px" title="${esc(d.receiverName)}">${esc(d.receiverName || "–")}</td><td class="truncate" style="max-width:150px" title="${esc(d.goodsDescription)}">${esc(d.goodsDescription || "–")}</td><td class="num">${dtVi(x.at)}</td><td class="num">${d.packages.length}</td><td class="num">${kg(w)}</td><td class="text-xs muted">${esc(x.reason || (x.status === "CHO_XAC_NHAN" && !s.viewAs ? "Sửa được" : ""))}</td></tr>`; }).join("")
+    : page.map((o) => { const k = `o:${o.id}`; return `${trOpen(k)}${tick(k, o.bill)}<td class="fz fz2 fzl whitespace-nowrap"><a href="#kh-van-don" data-a="p-open" data-k="order" data-id="${o.id}" style="color:var(--accent);font-weight:600">${esc(o.bill)}</a></td><td class="whitespace-nowrap" style="font-family:ui-monospace,monospace;font-size:12px">${esc(o.tracking || "")}</td><td>${esc(rlab(o.route))}</td><td>${o.iso2}</td><td>${badge(o.status, P_TONE[o.status])}</td><td class="truncate" style="max-width:150px" title="${esc(o.receiver)}">${esc(o.receiver || "–")}</td><td class="truncate" style="max-width:150px" title="${esc([o.goodsVi, o.goodsEn].filter(Boolean).join(" / "))}">${esc(o.goodsVi || o.goodsEn || "–")}</td><td class="num">${V.viDate(pd(o))}</td><td class="num">${o.packages.length}</td><td class="num">${kg(o.actual)}</td><td class="num">${kg(o.vol)}</td><td class="num font-semibold">${kg(o.billed)}</td><td class="num font-semibold">${money(o.sell)}</td><td>${badge(o.debt === "xuất bảng kê" ? "Chưa thanh toán" : o.debt, DEBT_TONE[o.debt])}</td><td>${editable(o) ? `<button class="btn g sm" data-a="p-open" data-k="order" data-id="${o.id}" title="Sửa đơn">✎</button>` : ""}</td></tr>`; }).join("");
   const tabs = P_TABS.map(([t, l]) => `<button class="stab tn-${t === "" ? "all" : P_TAB_TONE[t] || STATUS_TONE[t] || "muted"} ${f.tab === t ? "on" : ""}" data-a="p-tab" data-v="${t}" aria-pressed="${f.tab === t}">${l} <span class="n">(${(counts[t] || 0).toLocaleString("vi-VN")})</span></button>`).join("");
   const qset = (k) => (v) => { ui.pq[k] = v; ui.pq.page = 1; render(); };
   const filtered = !!(f.q || f.from || f.to || f.route || f.iso2);
@@ -344,9 +347,9 @@ function vPOrders() {
 const pNorm = (key) => {
   const [k, id] = String(key).split(":"), s = pS();
   if (k === "d") { const x = S.drafts.find((d) => d.id === Number(id) && d.d.customerCode === s.code); if (!x) return null; const d = x.d;
-    return { key, bill: d.billCode, tracking: d.trackingNumber, route: d.routeCode, iso2: d.destinationIso2, status: x.status === "CHO_XAC_NHAN" ? "Chờ xác nhận" : "Đã hủy / từ chối", receiver: d.receiverName, goods: d.goodsDescription, date: dtVi(x.at), pkgs: d.packages.length, actual: kg(d.packages.reduce((t, p) => t + Number(p.actualWeight || 0), 0)), vol: "", billed: "", sell: "", debt: "", reason: x.reason || "" }; }
+    return { key, bill: d.billCode, tracking: d.trackingNumber, route: rlab(d.routeCode), iso2: d.destinationIso2, status: x.status === "CHO_XAC_NHAN" ? "Chờ xác nhận" : "Đã hủy / từ chối", receiver: d.receiverName, goods: d.goodsDescription, date: dtVi(x.at), pkgs: d.packages.length, actual: kg(d.packages.reduce((t, p) => t + Number(p.actualWeight || 0), 0)), vol: "", billed: "", sell: "", debt: "", reason: x.reason || "" }; }
   const o = pOrders(s.code).find((z) => z.id === Number(id)); if (!o) return null;
-  return { key, bill: o.bill, tracking: o.tracking, route: o.route, iso2: o.iso2, status: o.status, receiver: o.receiver, goods: o.goodsVi || o.goodsEn, date: V.viDate(pd(o)), pkgs: o.packages.length, actual: kg(o.actual), vol: kg(o.vol), billed: kg(o.billed), sell: money(o.sell), debt: o.debt === "xuất bảng kê" ? "Chưa thanh toán" : o.debt, reason: "" };
+  return { key, bill: o.bill, tracking: o.tracking, route: rlab(o.route), iso2: o.iso2, status: o.status, receiver: o.receiver, goods: o.goodsVi || o.goodsEn, date: V.viDate(pd(o)), pkgs: o.packages.length, actual: kg(o.actual), vol: kg(o.vol), billed: kg(o.billed), sell: money(o.sell), debt: o.debt === "xuất bảng kê" ? "Chưa thanh toán" : o.debt, reason: "" };
 };
 const P_COLS = Object.fromEntries([["bill", "Mã vận đơn"], ["tracking", "Tracking"], ["route", "Tuyến"], ["iso2", "Điểm đến"], ["status", "Trạng thái"], ["receiver", "Người nhận"], ["goods", "Tên hàng"], ["date", "Ngày gửi"], ["pkgs", "Số kiện"], ["actual", "Cân thực"], ["vol", "Cân quy đổi"], ["billed", "Cân tính phí"], ["sell", "Thành tiền"], ["debt", "Công nợ"], ["reason", "Lý do"]].map(([k, l]) => [k, [l, (r) => r[k]]]));
 CPM["kh-van-don"] = {
@@ -360,14 +363,14 @@ function pOpen(kind, id) {
   if (kind === "draft") {
     const x = S.drafts.find((d) => d.id === id && d.d.customerCode === s.code); if (!x) return;
     const ok = x.status === "CHO_XAC_NHAN" && !s.viewAs, d = x.d;
-    const values = QR.portalFormValues({ ...d, packages: [] }).values;
+    const values = QR.portalFormValues({ ...d, routeCode: rlab(d.routeCode), packages: [] }).values;
     openDialog(`${ok ? "Sửa" : "Chi tiết"} đơn ${d.billCode} — ${x.status === "CHO_XAC_NHAN" ? "Chờ xác nhận" : "Đã hủy / từ chối"}`,
       pOrderFormHtml({ values, packages: d.packages.map((p) => ({ l: p.lengthCm, w: p.widthCm, h: p.heightCm, kg: p.actualWeight })), mode: "draft", id, readOnly: ok ? false : s.viewAs ? "Bạn đang xem cổng với tư cách khách hàng — chỉ xem." : "Đơn đã được SkyLane xử lý — không sửa được nữa.", routes }) +
       (ok ? `<div class="mt-3 border-t line pt-3"><button class="btn sm" style="background:#dc2626" data-a="p-cancel" data-id="${id}">Hủy đơn này</button></div>` : ""), true);
   } else {
     const o = S.orders.find((x) => x.id === id && x.customer === s.code); if (!o) return;
     const ok = !s.viewAs && QR.canCustomerEditOrder({ status: o.status, priceLocked: !!o.locked });
-    const values = QR.portalFormValues({ billCode: o.bill, trackingNumber: o.tracking, routeCode: o.route, destinationIso2: o.iso2, receiverName: o.receiver, receiverPhone: o.rPhone, receiverEmail: o.rEmail, receiverAddress: o.rAddress, receiverCity: o.rCity, receiverState: o.rState, receiverPostalCode: o.rPostal, goodsDescription: o.goodsVi, goodsNameEn: o.goodsEn, hsCode: o.hs, declaredValueUsd: o.declared, note: o.note, packages: [] }).values;
+    const values = QR.portalFormValues({ billCode: o.bill, trackingNumber: o.tracking, routeCode: rlab(o.route), destinationIso2: o.iso2, receiverName: o.receiver, receiverPhone: o.rPhone, receiverEmail: o.rEmail, receiverAddress: o.rAddress, receiverCity: o.rCity, receiverState: o.rState, receiverPostalCode: o.rPostal, goodsDescription: o.goodsVi, goodsNameEn: o.goodsEn, hsCode: o.hs, declaredValueUsd: o.declared, note: o.note, packages: [] }).values;
     openDialog(`${ok ? "Sửa" : "Chi tiết"} vận đơn ${o.bill} — ${o.status}`, `<p class="mb-3 text-sm muted">Cân tính phí <b style="color:var(--ink)">${kg(o.billed)} kg</b> · Thành tiền <b style="color:var(--ink)">${money(o.sell)} đ</b>${ok ? " · lưu sẽ tính lại thành tiền theo kích thước / tuyến mới" : ""}</p>` +
       pOrderFormHtml({ values, packages: o.packages, mode: "order", id, readOnly: ok ? false : s.viewAs ? "Bạn đang xem cổng với tư cách khách hàng — chỉ xem." : true, routes }), true);
   }
@@ -397,7 +400,7 @@ function vPQuote() {
   return head("Tra cứu giá", "Giá áp dụng cho tài khoản của bạn hôm nay, theo điểm đến, cân nặng và kích thước. Thành tiền chính thức theo cân tại kho SkyLane.") + quoteFormHtml(false, true) +
     (!res ? "" : res.error ? `<div class="card p-3" style="color:#dc2626">${esc(res.error)}</div>` : `<p class="mb-2 text-sm"><b>${res.rows.length} tuyến</b> <span class="muted">→ ${i.iso2} · ${i.pieces} kiện · ${kg(i.totalActual)} kg${i.totalCbm ? ` · ${Number(i.totalCbm).toLocaleString("vi-VN", { maximumFractionDigits: 4 })} m³` : ""} · giá ngày ${V.viDate(i.date)}</span></p>
     <div class="card scroll"><table class="t"><thead><tr><th>#</th><th>Tuyến</th><th>Dịch vụ</th><th class="num">Cân tính phí</th><th class="num" style="background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--brand)">Thành tiền</th></tr></thead><tbody>
-    ${res.rows.map((x, k) => `<tr ${k === 0 ? 'style="background:color-mix(in srgb,#10b981 10%,transparent)"' : ""}><td class="muted">${k + 1}</td><td><b>${esc(x.routeCode)}</b></td><td>${badge(x.serviceType, "info")}</td><td class="num"><b>${kg(x.chargeableWeight)} kg</b>${Number(x.totalVolumetric) ? `<div class="text-xs muted">quy đổi ${kg(x.totalVolumetric)}</div>` : ""}</td><td class="num text-base font-semibold" style="color:var(--brand)">${money(x.sellAmount)} đ ${k === 0 ? badge("Rẻ nhất", "ok") : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="py-6 text-center muted">Chưa có tuyến nào được báo giá tới ${i.iso2} cho mức cân này — vui lòng liên hệ SkyLane.</td></tr>`}
+    ${res.rows.map((x, k) => `<tr ${k === 0 ? 'style="background:color-mix(in srgb,#10b981 10%,transparent)"' : ""}><td class="muted">${k + 1}</td><td><b>${esc(rlab(x.routeCode))}</b></td><td>${badge(x.serviceType, "info")}</td><td class="num"><b>${kg(x.chargeableWeight)} kg</b>${Number(x.totalVolumetric) ? `<div class="text-xs muted">quy đổi ${kg(x.totalVolumetric)}</div>` : ""}</td><td class="num text-base font-semibold" style="color:var(--brand)">${money(x.sellAmount)} đ ${k === 0 ? badge("Rẻ nhất", "ok") : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="py-6 text-center muted">Chưa có tuyến nào được báo giá tới ${i.iso2} cho mức cân này — vui lòng liên hệ SkyLane.</td></tr>`}
     </tbody></table></div>`);
 }
 
@@ -412,7 +415,7 @@ function vPDebt() {
   ${sts.map((x) => `<tr><td><b>${esc(x.no)}</b></td><td class="truncate" style="max-width:240px">${esc(x.name)}</td><td class="num">${V.viDate(x.issuedAt.slice(0, 10))}</td><td class="num">${x.items.length}</td><td class="num">${money(x.total)}</td><td class="num">${money(x.paid)}</td><td class="num font-semibold" style="color:${x.total - x.paid > 0 ? "#dc2626" : "inherit"}">${money(x.total - x.paid)}</td><td>${badge(x.debt === "xuất bảng kê" ? "Chưa thanh toán" : x.debt, x.debt === "Đã thanh toán" ? "ok" : x.debt === "Thanh toán 1 phần" ? "warn" : "info")}</td><td><button class="btn g sm" data-a="p-st-dl" data-id="${x.id}">⬇ .xlsx</button></td></tr>`).join("") || `<tr><td colspan="9" class="py-6 text-center muted">Chưa có bảng kê.</td></tr>`}
   </tbody></table></div>
   <h2 class="mb-2 font-semibold">Vận đơn chưa lên bảng kê <span class="text-sm font-normal muted">(${d.un.length})</span></h2><div class="card scroll"><table class="t"><thead><tr><th>Mã vận đơn</th><th>Ngày gửi</th><th>Tuyến</th><th>Điểm đến</th><th>Trạng thái</th><th class="num">Số kiện</th><th class="num">Cân tính phí</th><th class="num">Thành tiền</th></tr></thead><tbody>
-  ${d.un.map((o) => `<tr><td><b>${esc(o.bill)}</b></td><td class="num">${V.viDate(pd(o))}</td><td>${esc(o.route)}</td><td>${o.iso2}</td><td>${badge(o.status, P_TONE[o.status])}</td><td class="num">${o.packages.length}</td><td class="num">${kg(o.billed)}</td><td class="num font-semibold">${money(o.sell)}</td></tr>`).join("") || `<tr><td colspan="8" class="py-6 text-center muted">Không có đơn chưa lên bảng kê.</td></tr>`}
+  ${d.un.map((o) => `<tr><td><b>${esc(o.bill)}</b></td><td class="num">${V.viDate(pd(o))}</td><td>${esc(rlab(o.route))}</td><td>${o.iso2}</td><td>${badge(o.status, P_TONE[o.status])}</td><td class="num">${o.packages.length}</td><td class="num">${kg(o.billed)}</td><td class="num font-semibold">${money(o.sell)}</td></tr>`).join("") || `<tr><td colspan="8" class="py-6 text-center muted">Không có đơn chưa lên bảng kê.</td></tr>`}
   ${d.un.length ? `<tr style="background:var(--soft)"><td colspan="7"><b>Tổng</b></td><td class="num"><b>${money(d.unbilled)}</b></td></tr>` : ""}</tbody></table></div>`;
 }
 

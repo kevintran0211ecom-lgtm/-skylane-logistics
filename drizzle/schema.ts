@@ -110,6 +110,8 @@ export const suppliers = pgTable("suppliers", {
 export const routes = pgTable("routes", {
   routeCode: text("route_code").primaryKey(),
   name: text("name").notNull(),
+  /** Tên tuyến hiển thị cho khách (cổng khách hàng, bảng kê) — trống = hiện mã tuyến. Xem lib/catalog/route-alias.ts */
+  customerName: text("customer_name"),
   supplierCode: text("supplier_code").references(() => suppliers.supplierCode, { onUpdate: "cascade" }),
   serviceType: serviceType("service_type").notNull(),
   weightCalcMode: weightCalcMode("weight_calc_mode").notNull().default("MAX_ACTUAL_VOL"),

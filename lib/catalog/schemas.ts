@@ -75,6 +75,8 @@ export const routeSchema = z.object({
   mode: z.enum(["create", "edit"]),
   routeCode: z.string().transform(normCode).pipe(z.string().min(1, "Nhập mã tuyến")),
   name: z.string().trim().min(1, "Nhập tên tuyến"),
+  /** Tên tuyến hiển thị cho khách — trống = khách thấy mã tuyến */
+  customerName: optional,
   supplierCode: optionalCode,
   serviceType: z.enum(["EPK", "CPN", "CT"], { error: "Chọn loại hình dịch vụ" }),
   weightCalcMode: z.enum(["ACTUAL_ONLY", "MAX_ACTUAL_VOL"], { error: "Chọn cách tính cân" }),

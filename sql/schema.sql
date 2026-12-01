@@ -771,3 +771,10 @@ ALTER TABLE customers        ADD COLUMN IF NOT EXISTS inactive_at TIMESTAMPTZ, A
 ALTER TABLE routes           ADD COLUMN IF NOT EXISTS inactive_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS inactive_by UUID REFERENCES app_users(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS inactive_reason TEXT;
 ALTER TABLE price_groups     ADD COLUMN IF NOT EXISTS inactive_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS inactive_by UUID REFERENCES app_users(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS inactive_reason TEXT;
 ALTER TABLE pricing_versions ADD COLUMN IF NOT EXISTS inactive_at TIMESTAMPTZ, ADD COLUMN IF NOT EXISTS inactive_by UUID REFERENCES app_users(id) ON DELETE SET NULL, ADD COLUMN IF NOT EXISTS inactive_reason TEXT;
+
+-- Migration 014 (đã gộp): tên tuyến hiển thị cho khách
+ALTER TABLE routes ADD COLUMN IF NOT EXISTS customer_name TEXT;
+-- Không trùng giữa các tuyến (không phân biệt hoa thường; bỏ khoảng trắng thừa)
+CREATE UNIQUE INDEX IF NOT EXISTS uq_routes_customer_name
+  ON routes (upper(regexp_replace(btrim(customer_name), '\s+', ' ', 'g')))
+  WHERE customer_name IS NOT NULL AND btrim(customer_name) <> '';

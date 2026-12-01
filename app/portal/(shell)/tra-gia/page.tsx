@@ -6,6 +6,7 @@ import { viDate } from "@/lib/pricing/versioning";
 import { formatKg } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { QuoteForm } from "@/app/(app)/bao-gia/quote-form";
+import { getRouteAliases } from "@/lib/catalog/route-alias-server";
 
 export const metadata = { title: "Tra cứu giá — Cổng khách hàng SkyLane" };
 const todaySaigon = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Saigon" }).format(new Date());
@@ -20,6 +21,7 @@ export default async function PortalQuotePage({ searchParams }: { searchParams: 
     : null;
   const rows = res && "result" in res ? res.result.rows : null;
   const cheapest = rows?.find((r) => r.currency === "VND")?.sellAmount;
+  const routeLabel = (await getRouteAliases()).label; // khách thấy tên tuyến cho khách
 
   return (
     <>
@@ -63,7 +65,7 @@ export default async function PortalQuotePage({ searchParams }: { searchParams: 
                   return (
                     <TR key={r.routeCode} className={best ? "bg-emerald-50/60 dark:bg-emerald-950/20" : undefined}>
                       <TD className="text-muted-foreground tabular-nums">{i + 1}</TD>
-                      <TD className="font-medium">{r.routeCode}</TD>
+                      <TD className="font-medium">{routeLabel(r.routeCode)}</TD>
                       <TD>
                         <Badge tone="info">{r.serviceType}</Badge>
                       </TD>

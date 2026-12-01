@@ -17,6 +17,7 @@ import { repriceOrders } from "@/lib/orders/reprice";
 import { canCustomerEditOrder, normEmail, parsePortalOrder, portalFormValues, toDraftData, validateNewPassword } from "./rules";
 import { getPortalOrder } from "./queries";
 import { getPortalSession, portalGuard, VIEW_AS_COOKIE } from "./session";
+import { getRouteAliases } from "@/lib/catalog/route-alias-server";
 
 const refresh = () => {
   revalidatePath("/portal", "layout");
@@ -105,7 +106,8 @@ export async function savePortalOrder(_p: ActionState, fd: FormData): Promise<Ac
   const id = Number(form.id);
   const parsed = parsePortalOrder(form);
   if (!parsed.ok) return parsed;
-  const d = parsed.data;
+  // Khách chọn theo tên tuyến khách thấy → mã tuyến thật
+  const d = { ...parsed.data, routeCode: (await getRouteAliases()).resolve(parsed.data.routeCode) ?? parsed.data.routeCode };
   if (!(await routeOk(d.routeCode))) return { ok: false, error: `Tuyến ${d.routeCode} không còn hoạt động.`, fieldErrors: { routeCode: "Chọn tuyến khác" } };
 
   try {
