@@ -78,7 +78,7 @@ Ma trận quyền nằm duy nhất ở `lib/auth/permissions.ts` (có test) và 
 
 **Tự động tính lại giá** (`lib/orders/reprice.ts`): mọi thao tác tạo/import/sửa đơn gọi `repriceOrders` trong cùng transaction. Đơn `price_locked` được bỏ qua; trường trong `manual_overrides` giữ nguyên; thiếu bảng giá → vẫn cập nhật cân, giữ tiền cũ và báo lỗi.
 
-Migration bổ sung: `sql/migrations/002` … `013` (đã gộp vào `sql/schema.sql`) — danh sách & nội dung từng file ở [`docs/TIEN-DO.md`](docs/TIEN-DO.md#cơ-sở-dữ-liệu--migration).
+Migration bổ sung: `sql/migrations/002` … `014` (đã gộp vào `sql/schema.sql`) — danh sách & nội dung từng file ở [`docs/TIEN-DO.md`](docs/TIEN-DO.md#cơ-sở-dữ-liệu--migration).
 
 File mẫu sinh từ `lib/pricing/template.ts` (dùng chung web thật và bản chạy thử, có unit test đọc lại được).
 
