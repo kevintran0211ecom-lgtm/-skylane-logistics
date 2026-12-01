@@ -163,7 +163,6 @@ export function layoutStatementSheet(wb: ExcelJS.Workbook, st: StatementSheetDat
     [`Tên người nhận: ${BANK.accountName}`, false],
     [`Ngân hàng: ${BANK.bankName}`, false],
     [`Số tài khoản: ${BANK.accountNo}`, false],
-    [`Nội dung chuyển khoản: ${st.statementNo}`, false],
   ];
   for (const [text, bold] of bankLines) {
     ws.getCell(r, 1).value = text;

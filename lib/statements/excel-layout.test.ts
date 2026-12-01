@@ -36,7 +36,7 @@ describe("File Excel bảng kê (mẫu SkyLane)", () => {
     expect(ws.getCell("J7").value).toEqual({ formula: "SUM(J5:J6)", result: 450000 });
     const texts: string[] = [];
     ws.eachRow((r) => r.eachCell((c) => typeof c.value === "string" && texts.push(c.value)));
-    expect(texts).toContain("Nội dung chuyển khoản: SKL2611260001");
+    expect(texts.some((t) => String(t).startsWith("Nội dung chuyển khoản"))).toBe(false); // đã bỏ khỏi mẫu
     expect(texts.some((t) => t.includes("3812042003"))).toBe(true);
 
     const buf = await wb.xlsx.writeBuffer();

@@ -133,7 +133,6 @@ export default async function StatementDetailPage({ params }: { params: Promise<
               <p>Tên người nhận: {BANK.accountName}</p>
               <p>Ngân hàng: {BANK.bankName}</p>
               <p>Số tài khoản: {BANK.accountNo}</p>
-              <p>Nội dung chuyển khoản: {st.statementNo}</p>
             </div>
             {cancelled ? (
               <b className="text-lg text-[#c00000]">BẢNG KÊ ĐÃ HỦY</b>
