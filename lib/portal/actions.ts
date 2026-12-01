@@ -32,7 +32,7 @@ export async function portalSignIn(_p: ActionState, fd: FormData): Promise<Actio
   const email = normEmail(String(fd.get("email") ?? ""));
   const password = String(fd.get("password") ?? "");
   if (!email || !password) return { ok: false, error: "Nhập email và mật khẩu." };
-  const supabase = await supabaseServer();
+  const supabase = await supabaseServer("portal");
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error || !data.user) return { ok: false, error: error?.message === "Invalid login credentials" || !data.user ? "Email hoặc mật khẩu không đúng." : error!.message };
 
@@ -42,7 +42,7 @@ export async function portalSignIn(_p: ActionState, fd: FormData): Promise<Actio
     .innerJoin(customers, eq(customers.customerCode, customerAccounts.customerCode))
     .where(eq(customerAccounts.id, data.user.id));
   if (!acc || !acc.isActive || !acc.customerActive) {
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: "local" });
     return {
       ok: false,
       error: !acc ? "Email này không phải tài khoản khách hàng. Nhân viên SkyLane vui lòng đăng nhập hệ thống nội bộ." : "Tài khoản đã bị khóa — vui lòng liên hệ SkyLane.",
@@ -62,8 +62,8 @@ export async function portalSignOut() {
   }
   const s = await getPortalSession();
   if (s?.accountId) await logAuthEvent(s.accountId, "Đăng xuất");
-  const supabase = await supabaseServer();
-  await supabase.auth.signOut();
+  const supabase = await supabaseServer("portal");
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/portal/dang-nhap");
 }
 
@@ -74,7 +74,7 @@ export async function changePortalPassword(_p: ActionState, fd: FormData): Promi
   const next = String(fd.get("password") ?? "");
   const bad = validateNewPassword(next, String(fd.get("confirm") ?? ""));
   if (bad) return { ok: false, error: bad, fieldErrors: { password: bad } };
-  const supabase = await supabaseServer();
+  const supabase = await supabaseServer("portal");
   const check = await supabase.auth.signInWithPassword({ email: s.email, password: current });
   if (check.error) return { ok: false, error: "Mật khẩu hiện tại không đúng.", fieldErrors: { current: "Mật khẩu hiện tại không đúng" } };
   const { error } = await supabase.auth.updateUser({ password: next });

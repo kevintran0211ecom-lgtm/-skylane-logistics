@@ -9,16 +9,20 @@ import { appUsers } from "@/drizzle/schema";
 import { authAdmin, supabaseServer } from "@/lib/supabase/server";
 import { dbErrorMessage } from "@/lib/db/errors";
 import type { ActionState } from "@/lib/action-state";
-import { getAuthUser, guard } from "./session";
+import { getAuthUser, guard, isCustomerAccount } from "./session";
 import { logAuthEvent } from "@/lib/audit/log";
 
 export async function signIn(_p: ActionState, fd: FormData): Promise<ActionState> {
   const email = String(fd.get("email") ?? "").trim().toLowerCase();
   const password = String(fd.get("password") ?? "");
   if (!email || !password) return { ok: false, error: "Nhập email và mật khẩu." };
-  const supabase = await supabaseServer();
+  const supabase = await supabaseServer("staff");
   const { data, error } = await supabase.auth.signInWithPassword({ email, password });
   if (error) return { ok: false, error: error.message === "Invalid login credentials" ? "Email hoặc mật khẩu không đúng." : error.message };
+  if (data.user && (await isCustomerAccount(data.user.id))) {
+    await supabase.auth.signOut({ scope: "local" });
+    return { ok: false, error: "Đây là tài khoản khách hàng — vui lòng đăng nhập tại Cổng khách hàng (/portal/dang-nhap)." };
+  }
   if (data.user) await logAuthEvent(data.user.id, "Đăng nhập");
   const next = String(fd.get("next") ?? "");
   redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
@@ -27,8 +31,8 @@ export async function signIn(_p: ActionState, fd: FormData): Promise<ActionState
 export async function signOut() {
   const user = await getAuthUser().catch(() => null);
   if (user) await logAuthEvent(user.id, "Đăng xuất");
-  const supabase = await supabaseServer();
-  await supabase.auth.signOut();
+  const supabase = await supabaseServer("staff");
+  await supabase.auth.signOut({ scope: "local" });
   redirect("/login");
 }
 

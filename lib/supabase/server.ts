@@ -1,11 +1,16 @@
 import "server-only";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { authCookieOptions, type AuthScope } from "./scope";
 
-/** Supabase client phía server (Server Component / Server Action / Route Handler), phiên lưu trong cookie */
-export async function supabaseServer() {
+/**
+ * Supabase client phía server (Server Component / Server Action / Route Handler), phiên lưu trong cookie.
+ * scope "staff" = hệ thống nội bộ, "portal" = cổng khách hàng — 2 cookie riêng (lib/supabase/scope.ts).
+ */
+export async function supabaseServer(scope: AuthScope = "staff") {
   const store = await cookies();
   return createServerClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!, {
+    cookieOptions: authCookieOptions(scope),
     cookies: {
       getAll: () => store.getAll(),
       setAll: (list) => {

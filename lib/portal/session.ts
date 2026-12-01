@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { customerAccounts, customers } from "@/drizzle/schema";
-import { getAuthUser, getSessionUser } from "@/lib/auth/session";
+import { getPortalAuthUser, getSessionUser } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 
 /** Cookie nhân viên dùng để "Xem như khách" (chỉ xem) */
@@ -25,13 +25,35 @@ export interface PortalSession {
 
 /**
  * Phiên cổng khách hàng:
- *  1. Tài khoản khách (customer_accounts, đang hoạt động, khách còn hoạt động).
- *  2. Nhân viên có quyền portal.viewAs + cookie skl_view_as = mã khách (Sale: chỉ khách mình).
+ *  1. Nhân viên có quyền portal.viewAs + cookie skl_view_as = mã khách (Sale: chỉ khách mình) — ưu tiên,
+ *     vì nhân viên chủ động bật "Xem như khách" (phiên nội bộ, cookie Supabase mặc định).
+ *  2. Tài khoản khách (customer_accounts, đang hoạt động, khách còn hoạt động) — phiên cổng khách, cookie riêng.
+ * Hai phiên độc lập nên cùng 1 trình duyệt có thể vừa đăng nhập nội bộ vừa đăng nhập cổng khách.
  */
 export const getPortalSession = cache(async (): Promise<PortalSession | null> => {
-  const user = await getAuthUser();
-  if (!user) return null;
+  const viewAsCode = (await cookies()).get(VIEW_AS_COOKIE)?.value?.trim().toUpperCase();
+  if (viewAsCode) {
+    const staff = await getSessionUser();
+    if (staff && can(staff.role, "portal.viewAs")) {
+      const [c] = await db
+        .select({ code: customers.customerCode, name: customers.name, priceGroupCode: customers.priceGroupCode })
+        .from(customers)
+        .where(and(eq(customers.customerCode, viewAsCode), staff.saleScope ? eq(customers.saleUserId, staff.saleScope) : undefined));
+      if (c)
+        return {
+          customerCode: c.code,
+          customerName: c.name,
+          priceGroupCode: c.priceGroupCode,
+          email: staff.email,
+          accountId: null,
+          mustChangePassword: false,
+          viewAs: { staffName: staff.fullName },
+        };
+    }
+  }
 
+  const user = await getPortalAuthUser();
+  if (!user) return null;
   const [acc] = await db
     .select({
       id: customerAccounts.id,
@@ -46,36 +68,15 @@ export const getPortalSession = cache(async (): Promise<PortalSession | null> =>
     .from(customerAccounts)
     .innerJoin(customers, eq(customers.customerCode, customerAccounts.customerCode))
     .where(eq(customerAccounts.id, user.id));
-  if (acc) {
-    if (!acc.isActive || !acc.customerActive) return null;
-    return {
-      customerCode: acc.customerCode,
-      customerName: acc.customerName,
-      priceGroupCode: acc.priceGroupCode,
-      email: acc.email,
-      accountId: acc.id,
-      mustChangePassword: acc.mustChangePassword,
-      viewAs: null,
-    };
-  }
-
-  const staff = await getSessionUser();
-  if (!staff || !can(staff.role, "portal.viewAs")) return null;
-  const code = (await cookies()).get(VIEW_AS_COOKIE)?.value?.trim().toUpperCase();
-  if (!code) return null;
-  const [c] = await db
-    .select({ code: customers.customerCode, name: customers.name, priceGroupCode: customers.priceGroupCode })
-    .from(customers)
-    .where(and(eq(customers.customerCode, code), staff.saleScope ? eq(customers.saleUserId, staff.saleScope) : undefined));
-  if (!c) return null;
+  if (!acc || !acc.isActive || !acc.customerActive) return null;
   return {
-    customerCode: c.code,
-    customerName: c.name,
-    priceGroupCode: c.priceGroupCode,
-    email: staff.email,
-    accountId: null,
-    mustChangePassword: false,
-    viewAs: { staffName: staff.fullName },
+    customerCode: acc.customerCode,
+    customerName: acc.customerName,
+    priceGroupCode: acc.priceGroupCode,
+    email: acc.email,
+    accountId: acc.id,
+    mustChangePassword: acc.mustChangePassword,
+    viewAs: null,
   };
 });
 

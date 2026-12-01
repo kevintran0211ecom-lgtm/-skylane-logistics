@@ -1,10 +1,12 @@
 import "server-only";
 import { cache } from "react";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq, sql } from "drizzle-orm";
 import { db, registerActorResolver } from "@/lib/db";
 import { appUsers, customerAccounts } from "@/drizzle/schema";
 import { supabaseServer } from "@/lib/supabase/server";
+import { PORTAL_REQUEST_HEADER } from "@/lib/supabase/scope";
 import { can, isScopedToOwnCustomers, ROLE_LABEL, type Permission, type Role } from "./permissions";
 import { canBootstrapAdmin } from "./bootstrap";
 
@@ -27,9 +29,18 @@ export class ForbiddenError extends Error {
  * Người dùng hiện tại = tài khoản Supabase Auth + hồ sơ app_users (vai trò).
  * Khởi tạo: chỉ email trong BOOTSTRAP_ADMIN_EMAILS được tự cấp ADMIN, khi chưa có Admin nào (lib/auth/bootstrap.ts).
  */
-/** Tài khoản Supabase Auth của request hiện tại (1 lần gọi / request) */
+/** Tài khoản Supabase Auth của phiên NỘI BỘ trong request hiện tại (1 lần gọi / request) */
 export const getAuthUser = cache(async () => {
-  const supabase = await supabaseServer();
+  const supabase = await supabaseServer("staff");
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  return user;
+});
+
+/** Tài khoản Supabase Auth của phiên CỔNG KHÁCH HÀNG (cookie riêng) */
+export const getPortalAuthUser = cache(async () => {
+  const supabase = await supabaseServer("portal");
   const {
     data: { user },
   } = await supabase.auth.getUser();
@@ -106,14 +117,20 @@ export async function guard(permission: Permission): Promise<{ ok: true; user: S
 // tài khoản cổng khách hàng → email + "Khách hàng"; không đăng nhập → null ("Hệ thống").
 // =============================================================================
 export const getActor = cache(async (): Promise<{ id: string | null; name: string; role: string } | null> => {
+  // Request từ cổng khách hàng: người thao tác là tài khoản khách (dù trình duyệt cũng đang đăng nhập nội bộ)
+  const fromPortal = (await headers()).get(PORTAL_REQUEST_HEADER) === "1";
+  if (fromPortal) {
+    const user = await getPortalAuthUser();
+    if (user) {
+      const [acc] = await db
+        .select({ email: customerAccounts.email, customerCode: customerAccounts.customerCode })
+        .from(customerAccounts)
+        .where(eq(customerAccounts.id, user.id));
+      if (acc) return { id: null, name: `${acc.email} (${acc.customerCode})`, role: "Khách hàng" };
+    }
+  }
   const staff = await getSessionUser();
   if (staff) return { id: staff.id, name: staff.fullName || staff.email, role: ROLE_LABEL[staff.role] };
-  const user = await getAuthUser();
-  if (!user) return null;
-  const [acc] = await db
-    .select({ email: customerAccounts.email, customerCode: customerAccounts.customerCode })
-    .from(customerAccounts)
-    .where(eq(customerAccounts.id, user.id));
-  return acc ? { id: null, name: `${acc.email} (${acc.customerCode})`, role: "Khách hàng" } : null;
+  return null;
 });
 registerActorResolver(getActor);
