@@ -9,6 +9,7 @@ import { formatKg } from "@/lib/labels";
 import { formatMoney } from "@/lib/utils";
 import { requirePage } from "@/lib/auth/session";
 import { QuoteForm } from "../bao-gia/quote-form";
+import { getRouteAliases } from "@/lib/catalog/route-alias-server";
 
 export const metadata = { title: "Tra cứu giá bán — SkyLane" };
 
@@ -26,6 +27,7 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
   const error = parsed.error ?? (parsed.input && !kh ? "Chọn khách hàng cần tra giá bán." : undefined);
   const input = error ? undefined : parsed.input;
 
+  const routeLabel = (await getRouteAliases()).label; // giá bán: hiện tên tuyến khách thấy
   const [res, customers, suppliers] = await Promise.all([
     input
       ? quoteSellForCustomer({
@@ -128,7 +130,9 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
                     <TR key={r.routeCode} className={best ? "bg-emerald-50/60 dark:bg-emerald-950/20" : undefined}>
                       <TD className="text-muted-foreground tabular-nums">{i + 1}</TD>
                       <TD>
-                        <span className="font-medium">{r.routeCode}</span>
+                        <span className="font-medium" title={routeLabel(r.routeCode) !== r.routeCode ? `Mã tuyến thật: ${r.routeCode}` : undefined}>
+                          {routeLabel(r.routeCode)}
+                        </span>
                         {r.supplierCode && <span className="block text-xs text-muted-foreground">NCC: {r.supplierCode}</span>}
                       </TD>
                       <TD>
@@ -182,7 +186,7 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
               <ul className="mt-1 list-disc pl-5 text-xs text-muted-foreground">
                 {data.result.unavailable.map((u) => (
                   <li key={u.routeCode}>
-                    <span className="font-medium">{u.routeCode}</span>: {u.reason}
+                    <span className="font-medium">{routeLabel(u.routeCode)}</span>: {u.reason}
                   </li>
                 ))}
                 {data.result.noSellPrice.length > 0 && (

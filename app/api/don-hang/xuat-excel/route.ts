@@ -4,6 +4,7 @@ import { can } from "@/lib/auth/permissions";
 import { parseOrderFilter } from "@/lib/orders/filters";
 import { listOrdersForExport } from "@/lib/orders/queries";
 import { exportFileName, fillOrdersSheet, resolveColumns, type ExportOrder } from "@/lib/orders/export-columns";
+import { getRouteAliases } from "@/lib/catalog/route-alias-server";
 
 export const runtime = "nodejs";
 const MAX_ROWS = 20_000;
@@ -33,7 +34,9 @@ export async function POST(req: Request) {
   const rows = await listOrdersForExport({ ...(ids ? { dir: filter.dir, sort: filter.sort } : filter), saleUserId: user.saleScope }, ids, MAX_ROWS);
   const wb = new ExcelJS.Workbook();
   wb.creator = "SkyLane Logistics";
-  fillOrdersSheet(wb, rows as ExportOrder[], cols);
+  // Cột "Tuyến vận chuyển": tên tuyến khách thấy (file thường gửi khách); "Tuyến chỉ định" giữ mã thật
+  const A = await getRouteAliases();
+  fillOrdersSheet(wb, (rows as ExportOrder[]).map((o) => ({ ...o, routeCode: A.label(o.routeCode) })), cols);
   const buf = await wb.xlsx.writeBuffer();
   const name = exportFileName();
   return new Response(new Uint8Array(buf as ArrayBuffer), {

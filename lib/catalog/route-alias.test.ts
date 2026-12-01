@@ -31,3 +31,17 @@ describe("Tên tuyến hiển thị cho khách", () => {
     expect(validateCustomerRouteName("x".repeat(61), "VNFZZXR", rows)).toBe("Tên tối đa 60 ký tự");
   });
 });
+
+describe("Bảng gọn tên tuyến cho component", () => {
+  it("chỉ gồm tuyến đã đặt tên; tra không có → mã tuyến", async () => {
+    const { routeLabelRecord, routeLabelOf } = await import("./route-alias");
+    const rec = routeLabelRecord([
+      { routeCode: "A", customerName: " Express " },
+      { routeCode: "B", customerName: null },
+    ]);
+    expect(rec).toEqual({ A: "Express" });
+    expect(routeLabelOf(rec, "A")).toBe("Express");
+    expect(routeLabelOf(rec, "B")).toBe("B");
+    expect(routeLabelOf(rec, null)).toBe("");
+  });
+});

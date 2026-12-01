@@ -50,3 +50,12 @@ export function validateCustomerRouteName(name: string | null | undefined, route
   }
   return null;
 }
+
+/** Bảng gọn gửi xuống trình duyệt: chỉ tuyến đã đặt tên cho khách { mã thật: tên khách thấy } */
+export function routeLabelRecord(rows: RouteAliasRow[]): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const r of rows) if (r.customerName?.trim()) out[r.routeCode] = r.customerName.trim();
+  return out;
+}
+/** Tên khách thấy từ bảng gọn (không đặt → mã tuyến) — dùng ở component phía trình duyệt */
+export const routeLabelOf = (rec: Record<string, string>, code: string | null | undefined) => (code ? (rec[code] ?? code) : "");

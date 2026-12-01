@@ -20,6 +20,7 @@ import { cn } from "@/lib/utils";
 import type { CustomerOption, RouteOption } from "../don-hang/orders-view";
 import { CreateOrderForm } from "./create-order-form";
 import { ImportOrdersForm } from "./import-orders-form";
+import { routeLabelOf } from "@/lib/catalog/route-alias";
 
 const TABS: { key: DraftStatus; label: string }[] = [
   { key: "CHO_XAC_NHAN", label: "Chờ xác nhận" },
@@ -41,6 +42,8 @@ export function DraftsView(props: {
   page: number;
   pageSize: number;
   routes: RouteOption[];
+  /** Tên tuyến khách thấy { mã thật: tên } */
+  routeLabels: Record<string, string>;
   customers: CustomerOption[];
   masterSheetUrl?: string | null;
   canManage: boolean;
@@ -78,7 +81,7 @@ export function DraftsView(props: {
       bill: { label: "Mã vận đơn", get: (d) => d.billCode },
       tracking: { label: "Tracking", get: (d) => d.data.trackingNumber },
       customer: { label: "Mã KH", get: (d) => d.customerCode },
-      route: { label: "Tuyến", get: (d) => d.data.routeCode },
+      route: { label: "Tuyến", get: (d) => routeLabelOf(props.routeLabels, d.data.routeCode) },
       iso2: { label: "Điểm đến", get: (d) => d.data.destinationIso2 },
       receiver: { label: "Người nhận", get: (d) => d.data.receiverName },
       pkgs: { label: "Số kiện", get: (d) => d.data.packages.length },
@@ -87,7 +90,7 @@ export function DraftsView(props: {
       created: { label: "Phát sinh", get: (d) => dt(d.data.createdAt ?? d.createdAt) },
       decided: { label: props.status === "DA_LOAI" ? "Đã loại lúc" : "Xác nhận lúc", get: (d) => dt(d.decidedAt) },
     }),
-    [props.status],
+    [props.status, props.routeLabels],
   );
   const pending = props.status === "CHO_XAC_NHAN";
   const canSelect = props.canManage && props.status !== "DA_XAC_NHAN";
@@ -133,15 +136,22 @@ export function DraftsView(props: {
         ),
       },
       {
-        id: "route", header: "Tuyến",
-        cell: ({ row: { original: d } }) => (
-          <span className="whitespace-nowrap">
-            {d.data.routeCode}
-            {d.data.assignedRouteCode && d.data.assignedRouteCode !== d.data.routeCode && (
-              <span className="block text-xs text-amber-700">→ {d.data.assignedRouteCode}</span>
-            )}
-          </span>
-        ),
+        id: "route", header: "Tuyến vận chuyển",
+        cell: ({ row: { original: d } }) => {
+          const label = routeLabelOf(props.routeLabels, d.data.routeCode);
+          return (
+            <span className={`whitespace-nowrap ${label !== d.data.routeCode ? "font-medium text-sky-700" : ""}`} title={label !== d.data.routeCode ? `Tên khách thấy · mã tuyến thật: ${d.data.routeCode}` : undefined}>
+              {label}
+            </span>
+          );
+        },
+      },
+      {
+        id: "assigned", header: "Tuyến chỉ định",
+        cell: ({ row: { original: d } }) => {
+          const asg = d.data.assignedRouteCode || d.data.routeCode;
+          return <span className={`whitespace-nowrap ${asg !== d.data.routeCode ? "font-medium text-amber-700" : ""}`}>{asg}</span>;
+        },
       },
       { id: "iso2", header: "Đến", cell: ({ row: { original: d } }) => d.data.destinationIso2 },
       {
@@ -187,7 +197,7 @@ export function DraftsView(props: {
             },
           ] satisfies ColumnDef<DraftRow, unknown>[])),
     ],
-    [props.status],
+    [props.status, props.routeLabels],
   );
 
   const flash = [confirmState, restoreState, rejectState].find((s) => s);

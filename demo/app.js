@@ -974,7 +974,7 @@ function totalsLine(label, t, strong) {
 function ordRouteCells(o) {
   const lab = custRoute(o.route), asg = o.assigned || o.route, diff = asg !== o.route;
   const route = lab !== o.route
-    ? `<td class="whitespace-nowrap" title="Khách thấy: ${esc(lab)} · Mã tuyến thật: ${esc(o.route)}"><b style="color:#0369a1">${esc(lab)}</b><div class="text-xs muted">${esc(o.route)}</div></td>`
+    ? `<td class="whitespace-nowrap" title="Tên khách thấy · mã tuyến thật: ${esc(o.route)}"><b style="color:#0369a1">${esc(lab)}</b></td>`
     : `<td class="whitespace-nowrap">${esc(o.route)}</td>`;
   return `${route}<td class="whitespace-nowrap" style="${diff ? "color:#b45309;font-weight:600" : ""}" title="${diff ? "Khác tuyến vận chuyển — giá gốc & cân xuất theo tuyến này" : "Như tuyến vận chuyển"}">${esc(asg)}</td>`;
 }
@@ -1038,7 +1038,7 @@ const toExportOrder = (o) => {
   const n = (v) => (v === undefined || v === null || v === "" ? "0" : String(v));
   const dim = (v) => String(Number(IX.parseNumberCell(String(v ?? ""), "weight") || 0));
   return {
-    billCode: o.bill, trackingNumber: o.tracking || null, customerCode: o.customer, customerName: c?.name || "", routeCode: o.route, assignedRouteCode: o.assigned || o.route,
+    billCode: o.bill, trackingNumber: o.tracking || null, customerCode: o.customer, customerName: c?.name || "", routeCode: custRoute(o.route), assignedRouteCode: o.assigned || o.route,
     supplierCode: r?.supplier || null, serviceType: r?.service || null, destinationIso2: o.iso2, status: o.status, debtStatus: o.debt, pricingDate: pd(o),
     createdAt: o.createdAt || null, receivedAt: null, exportedAt: o.exportedAt || null, deliveredAt: null, packageCount: o.packages.length,
     dimensions: o.packages.filter((p) => Number(dim(p.l)) || Number(dim(p.w)) || Number(dim(p.h))).map((p) => `${dim(p.l)}x${dim(p.w)}x${dim(p.h)}`).join("; "),
@@ -1110,7 +1110,7 @@ const expSavePresets = (list) => { ui.exp.presets = list; expStore.set(OX.PRESET
 // ---- Sao chép (menu chuột phải trên dòng / nút Sao chép)
 const rowsTsv = (list) => TT.toTsv(
   ["Mã vận đơn", "Tracking", "Mã KH", "Tên khách hàng", "Tuyến", "Tuyến chỉ định", "Điểm đến", "Trạng thái", "Ngày gửi", "Thời gian xuất hàng", "Số kiện", "Cân thực", "Quy đổi", "Tính phí", "Xuất hàng", ...(can("orders.viewMoney") ? ["Giá bán", "Giá gốc", "Lợi nhuận"] : []), "Công nợ"],
-  list.map((o) => [o.bill, o.tracking, o.customer, cust(o.customer)?.name, o.route, o.assigned, o.iso2, o.status, V.viDate(pd(o)), dtVi(o.exportedAt), o.packages.length, kg(o.actual), kg(o.vol), kg(o.billed), kg(o.shipped), ...(can("orders.viewMoney") ? [Math.round(o.sell), Math.round(o.cost), Math.round(o.sell - o.cost)] : []), o.debt]),
+  list.map((o) => [o.bill, o.tracking, o.customer, cust(o.customer)?.name, custRoute(o.route), o.assigned || o.route, o.iso2, o.status, V.viDate(pd(o)), dtVi(o.exportedAt), o.packages.length, kg(o.actual), kg(o.vol), kg(o.billed), kg(o.shipped), ...(can("orders.viewMoney") ? [Math.round(o.sell), Math.round(o.cost), Math.round(o.sell - o.cost)] : []), o.debt]),
 );
 async function copyText(text, what) {
   try { await navigator.clipboard.writeText(text); toast(`Đã sao chép ${what}.`); }
@@ -1137,13 +1137,13 @@ const closeCopyMenu = () => $("#ctx")?.remove();
 // =============================================================================
 const ORDER_COLS = {
   bill: ["Mã vận đơn", (o) => o.bill], tracking: ["Tracking", (o) => o.tracking], customer: ["Mã KH", (o) => o.customer], cname: ["Tên khách hàng", (o) => cust(o.customer)?.name],
-  route: ["Tuyến", (o) => o.route], assigned: ["Tuyến chỉ định", (o) => o.assigned || o.route], iso2: ["Điểm đến", (o) => o.iso2], status: ["Trạng thái", (o) => o.status],
+  route: ["Tuyến", (o) => custRoute(o.route)], assigned: ["Tuyến chỉ định", (o) => o.assigned || o.route], iso2: ["Điểm đến", (o) => o.iso2], status: ["Trạng thái", (o) => o.status],
   receiver: ["Người nhận", (o) => o.receiver], goods: ["Tên hàng", (o) => o.goodsVi || o.goodsEn], sent: ["Ngày gửi", (o) => V.viDate(pd(o))], exported: ["Thời gian xuất hàng", (o) => dtVi(o.exportedAt)],
   pkgs: ["Số kiện", (o) => o.packages.length], actual: ["Cân thực", (o) => kg(o.actual)], vol: ["Cân quy đổi", (o) => kg(o.vol)], billed: ["Cân tính phí", (o) => kg(o.billed)], shipped: ["Cân xuất hàng", (o) => kg(o.shipped)],
   sell: ["Giá bán", (o) => money(o.sell)], cost: ["Giá gốc", (o) => money(o.cost)], profit: ["Lợi nhuận", (o) => money(o.sell - o.cost)], debt: ["Công nợ", (o) => o.debt],
 };
 const DRAFT_COLS = {
-  bill: ["Mã vận đơn", (x) => x.d.billCode], tracking: ["Tracking", (x) => x.d.trackingNumber], customer: ["Mã KH", (x) => x.d.customerCode], route: ["Tuyến", (x) => x.d.routeCode],
+  bill: ["Mã vận đơn", (x) => x.d.billCode], tracking: ["Tracking", (x) => x.d.trackingNumber], customer: ["Mã KH", (x) => x.d.customerCode], route: ["Tuyến", (x) => custRoute(x.d.routeCode)],
   iso2: ["Điểm đến", (x) => x.d.destinationIso2], receiver: ["Người nhận", (x) => x.d.receiverName], pkgs: ["Số kiện", (x) => x.d.packages.length],
   actual: ["Cân thực", (x) => kg(x.d.packages.reduce((t, p) => t + Number(p.actualWeight), 0))], source: ["Nguồn", (x) => x.label], created: ["Phát sinh", (x) => dtVi(x.d.createdAt || x.at)], decided: ["Thời điểm xử lý", (x) => dtVi(x.decidedAt)],
 };
@@ -1190,7 +1190,7 @@ function stnLists() {
   return { os, picked: S.orders.filter((o) => n.sel.has(o.id) && stnBase(o, n)).sort((a, b) => (pd(a) < pd(b) ? -1 : 1)) };
 }
 const stnTsv = (list) => TT.toTsv(["Ngày gửi", "Mã vận đơn", "Tracking", "Điểm đến", "Người nhận", "Số kiện", "Cân tính phí", "Tuyến", "Trạng thái", "Chi phí"],
-  list.map((o) => [V.viDate(pd(o)), o.bill, o.tracking, o.iso2, o.receiver, o.packages.length, kg(o.billed), o.route, o.status, Number(o.sell) || ""]));
+  list.map((o) => [V.viDate(pd(o)), o.bill, o.tracking, o.iso2, o.receiver, o.packages.length, kg(o.billed), custRoute(o.route), o.status, Number(o.sell) || ""]));
 function openStnMenu(x, y, rowId) {
   closeCopyMenu();
   const { os, picked } = stnLists(), o = rowId ? S.orders.find((z) => z.id === rowId) : null;
@@ -1204,7 +1204,8 @@ function openStnMenu(x, y, rowId) {
   document.body.append(el);
   openCopyMenu.at = Date.now();
 }
-const routeOpts = (sel = "", blank = "") => (blank ? `<option value="">${blank}</option>` : "") + S.routes.filter((r) => isOn(r) || r.code === sel).map((r) => `<option value="${esc(r.code)}" ${r.code === sel ? "selected" : ""}>${esc(r.code)} (${r.service})</option>`).join("");
+/** Ô chọn tuyến: cust=true (Tuyến vận chuyển) hiện tên khách thấy; Tuyến chỉ định hiện mã thật */
+const routeOpts = (sel = "", blank = "", cust = false) => (blank ? `<option value="">${blank}</option>` : "") + S.routes.filter((r) => isOn(r) || r.code === sel).map((r) => `<option value="${esc(r.code)}" ${r.code === sel ? "selected" : ""}>${esc(cust ? custRoute(r.code) : r.code)} (${r.service})</option>`).join("");
 const pkRow = (p = {}) => `<div class="pk grid grid-cols-[1fr_1fr_1fr_1fr_40px] gap-2">${["l", "w", "h", "kg"].map((k) => `<input class="inp" inputmode="decimal" data-k="${k}" value="${esc(p[k] ? String(Number(p[k])).replace(".", ",") : "")}" placeholder="${k === "kg" ? "kg" : "cm"}" aria-label="${k}">`).join("")}<button class="btn g sm" data-a="pk-del" aria-label="Xóa kiện">✕</button></div>`;
 const pkHead = `<div class="grid grid-cols-[1fr_1fr_1fr_1fr_40px] gap-2 text-xs muted"><span>Dài (cm)</span><span>Rộng (cm)</span><span>Cao (cm)</span><span>Cân thực (kg)</span><span></span></div>`;
 function readPkgs(root) {
@@ -1244,7 +1245,7 @@ function odDialog(o) {
     ${sec("Thông tin vận đơn",
       sel("customerCode", S.customers.filter((c) => isOn(c) || c.code === o.customer).map((c) => `<option value="${c.code}" ${c.code === o.customer ? "selected" : ""}>${c.code} — ${esc(c.name)}</option>`).join("")) +
       T("billCode", o.bill, 'style="text-transform:uppercase"') + T("trackingNumber", o.tracking) +
-      sel("routeCode", routeOpts(o.route)) + sel("assignedRouteCode", routeOpts(o.assigned === o.route ? "" : o.assigned, "Như tuyến vận chuyển")) +
+      sel("routeCode", routeOpts(o.route, "", true)) + sel("assignedRouteCode", routeOpts(o.assigned === o.route ? "" : o.assigned, "Như tuyến vận chuyển")) +
       T("destinationIso2", o.iso2, 'maxlength="2" style="text-transform:uppercase"') +
       T("shippedAt", ED.isoToLocal(o.shippedAt || o.createdAt), 'type="datetime-local" title="Ngày dùng để tra bảng giá (mặc định = ngày tạo đơn)"') +
       sel("status", STATUSES.map((s) => `<option ${s === o.status ? "selected" : ""}>${s}</option>`).join("")) +
@@ -1380,7 +1381,7 @@ function createDialog() {
       <label class="f"><span>Khách hàng *</span><select class="inp" name="customer">${S.customers.filter(isOn).map((c) => `<option value="${c.code}">${c.code} — ${esc(c.name)}</option>`).join("")}</select></label>
       <label class="f"><span>Mã vận đơn *</span><input class="inp" name="bill" required></label>
       <label class="f"><span>Tracking</span><input class="inp" name="tracking"></label>
-      <label class="f"><span>Tuyến vận chuyển * (giá bán)</span><select class="inp" name="route">${routeOpts("VNFZZXR")}</select></label>
+      <label class="f"><span>Tuyến vận chuyển * (giá bán)</span><select class="inp" name="route">${routeOpts("VNFZZXR", "", true)}</select></label>
       <label class="f"><span>Tuyến chỉ định (giá gốc)</span><select class="inp" name="assigned">${routeOpts("", "Như tuyến vận chuyển")}</select></label>
       <label class="f"><span>Điểm đến (ISO2) *</span><input class="inp uppercase" name="iso2" maxlength="2" value="US"></label>
       <label class="f"><span>Ngày gửi hàng</span><input class="inp" type="date" name="shipped" value="${today()}"></label>
@@ -1408,7 +1409,7 @@ function bulkDialog() {
   const allowed = P.BULK_FIELDS_BY_ROLE[me().role];
   const F = {
     assignedRouteCode: ["Tuyến chỉ định", `<select class="inp" name="assignedRouteCode">${routeOpts("", "Như tuyến vận chuyển")}</select>`, "Chỉ đổi cân xuất & giá gốc"],
-    routeCode: ["Tuyến vận chuyển", `<select class="inp" name="routeCode">${routeOpts()}</select>`, "Đổi cân tính phí & giá bán"],
+    routeCode: ["Tuyến vận chuyển", `<select class="inp" name="routeCode">${routeOpts("", "", true)}</select>`, "Đổi cân tính phí & giá bán"],
     destinationIso2: ["Điểm đến (ISO2)", `<input class="inp uppercase" name="destinationIso2" maxlength="2" placeholder="US">`, ""],
     status: ["Trạng thái", `<select class="inp" name="status">${STATUSES.map((s) => `<option>${s}</option>`).join("")}</select>`, ""],
     actualWeight: ["Trọng lượng thực", `<input class="inp" name="actualWeight" placeholder="kg">`, "Để trống = bỏ ghi đè"],
@@ -1580,10 +1581,10 @@ function vDrafts() {
   <div class="mb-3 flex flex-wrap border-b line">${tabs}</div>
   <div class="mb-3 flex flex-wrap items-center gap-2"><select class="inp" style="width:220px" data-c="dr-cust"><option value="">Tất cả khách hàng</option>${scopedCustomers().map((c) => `<option value="${c.code}" ${c.code === f.cust ? "selected" : ""}>${c.code} — ${esc(c.name)}</option>`).join("")}</select><input class="inp" style="max-width:320px" placeholder="Tìm mã vận đơn, mã/tên khách hàng" value="${esc(f.q)}" data-c="dr-q"></div>
   ${bar}
-  <div class="card scroll"><table class="t"><thead><tr>${selectable ? `<th class="fz fzc" data-col="bill"><input type="checkbox" data-c="dr-all" ${all ? "checked" : ""} aria-label="Chọn tất cả"></th>` : ""}<th class="fz fzl ${selectable ? "fz2" : ""}" data-col="bill">Mã vận đơn</th><th data-col="customer">Khách hàng</th><th data-col="route">Tuyến</th><th data-col="iso2">Đến</th><th data-col="receiver">Người nhận</th><th class="num" data-col="pkgs">Kiện</th><th class="num" data-col="actual">Cân thực</th><th data-col="source">Nguồn</th><th data-col="created">Phát sinh</th>${f.status === "CHO_XAC_NHAN" ? "" : `<th data-col="decided">${f.status === "DA_LOAI" ? "Đã loại lúc" : "Xác nhận lúc"}</th>`}</tr></thead><tbody>
+  <div class="card scroll"><table class="t"><thead><tr>${selectable ? `<th class="fz fzc" data-col="bill"><input type="checkbox" data-c="dr-all" ${all ? "checked" : ""} aria-label="Chọn tất cả"></th>` : ""}<th class="fz fzl ${selectable ? "fz2" : ""}" data-col="bill">Mã vận đơn</th><th data-col="customer">Khách hàng</th><th data-col="route">Tuyến vận chuyển</th><th data-col="assigned">Tuyến chỉ định</th><th data-col="iso2">Đến</th><th data-col="receiver">Người nhận</th><th class="num" data-col="pkgs">Kiện</th><th class="num" data-col="actual">Cân thực</th><th data-col="source">Nguồn</th><th data-col="created">Phát sinh</th>${f.status === "CHO_XAC_NHAN" ? "" : `<th data-col="decided">${f.status === "DA_LOAI" ? "Đã loại lúc" : "Xác nhận lúc"}</th>`}</tr></thead><tbody>
   ${rows.map((x) => { const d = x.d; const w = d.packages.reduce((t, p) => t + Number(p.actualWeight), 0); return `<tr data-did="${x.id}" class="${f.sel.has(x.id) ? "sel" : ""}" style="${f.sel.has(x.id) ? "background:var(--soft)" : ""}">${selectable ? `<td class="fz fzc"><input type="checkbox" data-c="dr-sel" value="${x.id}" ${f.sel.has(x.id) ? "checked" : ""} aria-label="Chọn ${esc(d.billCode)}"></td>` : ""}
     <td class="fz fzl ${selectable ? "fz2" : ""}" style="min-width:120px"><b>${esc(d.billCode)}</b>${d.trackingNumber ? `<div class="text-xs muted">${esc(d.trackingNumber)}</div>` : ""}</td><td><b>${d.customerCode}</b><div class="text-xs muted">${esc(cust(d.customerCode)?.name)}</div></td>
-    <td class="whitespace-nowrap">${esc(d.routeCode)}${d.assignedRouteCode && d.assignedRouteCode !== d.routeCode ? `<div class="text-xs" style="color:#b45309">→ ${esc(d.assignedRouteCode)}</div>` : ""}</td><td>${d.destinationIso2}</td>
+    <td class="whitespace-nowrap" ${custRoute(d.routeCode) !== d.routeCode ? `style="color:#0369a1;font-weight:600" title="Tên khách thấy · mã tuyến thật: ${esc(d.routeCode)}"` : ""}>${esc(custRoute(d.routeCode))}</td><td class="whitespace-nowrap" style="${d.assignedRouteCode && d.assignedRouteCode !== d.routeCode ? "color:#b45309;font-weight:600" : ""}">${esc(d.assignedRouteCode || d.routeCode)}</td><td>${d.destinationIso2}</td>
     <td>${esc(d.receiverName || "–")}${d.goodsDescription ? `<div class="text-xs muted">${esc(d.goodsDescription)}</div>` : ""}</td><td class="num">${d.packages.length}</td><td class="num">${kg(w)}</td>
     <td><span title="${esc(x.label)}">${badge(...SRC[x.source])}</span></td><td class="num">${dtVi(d.createdAt || x.at)}</td>
     ${f.status === "CHO_XAC_NHAN" ? "" : `<td class="num">${dtVi(x.decidedAt)}${x.reason ? `<div class="text-xs muted">${esc(x.reason)}</div>` : ""}</td>`}</tr>`; }).join("") || `<tr><td colspan="12" class="py-8 text-center muted">${f.status === "CHO_XAC_NHAN" ? "Không có đơn chờ xác nhận. Bấm “Đồng bộ Google Sheet” để lấy đơn khách vừa nhập." : "Không có đơn."}</td></tr>`}
@@ -1708,7 +1709,7 @@ function vSellQuote() {
   <div class="card mb-3 flex flex-wrap gap-x-6 gap-y-1 p-3 text-sm"><span><b>${res.c.code}</b> — ${esc(res.c.name)}</span><span class="muted">Nhóm giá: <span style="color:var(--ink)">${res.g ? `${esc(res.g.name)} (${pctL(res.g.adjust)} so với giá chung)` : "Bảng giá chung"}</span></span><span class="muted">% riêng của khách: <span style="color:var(--ink)">${pctL(res.c.adjust)}</span></span></div>
   <p class="mb-2 text-sm"><b>${res.rows.length} tuyến có giá bán</b> <span class="muted">→ ${inpt.iso2} · ${inpt.pieces} kiện · ${kg(inpt.totalActual)} kg${inpt.totalCbm ? ` · ${Number(inpt.totalCbm).toLocaleString("vi-VN", { maximumFractionDigits: 4 })} m³` : ""} · áp giá ngày ${V.viDate(inpt.date)}${ft ? ` · lọc ${ft}` : ""}</span></p>
   <div class="card scroll"><table class="t"><thead><tr><th>#</th><th>Tuyến</th><th>Dịch vụ</th><th>Nguồn giá</th><th class="num">Cân tính phí</th><th class="num">Đơn giá TB/kg</th><th class="num" style="background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--brand)">Giá bán</th>${can("quote.cost") ? '<th class="num">Giá gốc</th><th class="num">Lợi nhuận</th>' : ""}</tr></thead><tbody>
-  ${res.rows.map((x, i) => `<tr ${i === 0 ? 'style="background:color-mix(in srgb,#10b981 10%,transparent)"' : ""}><td class="muted">${i + 1}</td><td><b>${esc(x.routeCode)}</b><div class="text-xs muted">NCC: ${esc(x.supplierCode || "—")}</div></td><td>${badge(x.serviceType, "info")}</td>
+  ${res.rows.map((x, i) => `<tr ${i === 0 ? 'style="background:color-mix(in srgb,#10b981 10%,transparent)"' : ""}><td class="muted">${i + 1}</td><td><b title="${custRoute(x.routeCode) !== x.routeCode ? `Mã tuyến thật: ${esc(x.routeCode)}` : ""}">${esc(custRoute(x.routeCode))}</b><div class="text-xs muted">NCC: ${esc(x.supplierCode || "—")}</div></td><td>${badge(x.serviceType, "info")}</td>
     <td>${SQ.SCOPE_LABEL[x.scope]}${Number(x.adjustPct) ? `<div class="text-xs muted">đã áp ${pctL(x.adjustPct)}</div>` : ""}</td>
     <td class="num"><b>${kg(x.chargeableWeight)} kg</b>${Number(x.totalVolumetric) ? `<div class="text-xs muted">quy đổi ${kg(x.totalVolumetric)}</div>` : ""}</td>
     <td class="num">${x.avgUnitPrice ? money(x.avgUnitPrice) : "–"}</td>
@@ -2028,7 +2029,7 @@ function vStatementNew() {
   ${report}
   <div class="card mb-2 flex flex-wrap items-center justify-between gap-2 p-3" style="position:sticky;top:44px;z-index:5"><div class="grid gap-1 text-sm">${stnSum("Đã chọn", picked, true)}${stnSum("Danh sách", os)}<span class="text-xs muted">${picked.length > os.filter((o) => n.sel.has(o.id)).length ? `Gồm ${picked.length - os.filter((o) => n.sel.has(o.id)).length} đơn đã chọn ngoài bộ lọc · ` : ""}${stnPlan(picked)}</span></div><span class="flex items-center gap-2"><button class="btn o sm" data-a="stn-menu" title="Sao chép mã / dòng các đơn">Sao chép ▾</button>${picked.length ? `<button class="btn g sm" data-a="stn-unsel">Bỏ chọn</button>` : ""}<button class="btn" data-a="st-create" ${picked.length ? "" : "disabled"}>${stnGroups(picked).length > 1 ? `Tạo ${stnGroups(picked).length} bảng kê (${picked.length} đơn)` : `Tạo bảng kê (${picked.length})`}</button></span></div>
   <div class="card scroll otbl" id="stn-tbl"><table class="t"><thead><tr><th data-col="bill"><input type="checkbox" data-c="stn-all" ${os.length && os.every((o) => n.sel.has(o.id)) ? "checked" : ""}></th><th data-col="sent">Ngày gửi</th><th data-col="bill">Mã vận đơn</th><th data-col="customer">Khách hàng</th><th data-col="tracking">Tracking</th><th data-col="iso2">Đến</th><th data-col="receiver">Người nhận</th><th class="num" data-col="pkgs">Kiện</th><th class="num" data-col="billed">Cân tính phí</th><th data-col="route">Tuyến</th><th data-col="status">Trạng thái</th><th class="num" data-col="sell">Chi phí</th></tr></thead><tbody>
-  ${os.map((o) => `<tr data-sid="${o.id}"><td><input type="checkbox" data-c="stn-sel" value="${o.id}" ${n.sel.has(o.id) ? "checked" : ""}></td><td class="num">${V.viDate(pd(o))}</td><td class="whitespace-nowrap"><button class="font-semibold" style="color:var(--accent)" data-a="stn-menu" data-id="${o.id}" title="Bấm để sao chép mã / dòng">${esc(o.bill)} <span class="text-xs muted">▾</span></button> ${o.locked ? "🔒" : ""}</td><td class="whitespace-nowrap"><b>${o.customer}</b> <span class="text-xs muted">${esc(cust(o.customer)?.name || "")}</span></td><td class="muted">${esc(o.tracking)}</td><td>${o.iso2}</td><td>${esc(o.receiver)}</td><td class="num">${o.packages.length}</td><td class="num">${kg(o.billed)}</td><td>${esc(o.route)}</td><td>${badge(o.status, STATUS_TONE[o.status])}</td><td class="num ${Number(o.sell) ? "font-medium" : ""}" style="${Number(o.sell) ? "" : "color:#d97706"}">${Number(o.sell) ? money(o.sell) : "Chưa có giá"}</td></tr>`).join("") || `<tr><td colspan="12" class="py-6 text-center muted">${lk ? "Không có mã nào đủ điều kiện." : "Không có đơn chưa lên bảng kê."}</td></tr>`}
+  ${os.map((o) => `<tr data-sid="${o.id}"><td><input type="checkbox" data-c="stn-sel" value="${o.id}" ${n.sel.has(o.id) ? "checked" : ""}></td><td class="num">${V.viDate(pd(o))}</td><td class="whitespace-nowrap"><button class="font-semibold" style="color:var(--accent)" data-a="stn-menu" data-id="${o.id}" title="Bấm để sao chép mã / dòng">${esc(o.bill)} <span class="text-xs muted">▾</span></button> ${o.locked ? "🔒" : ""}</td><td class="whitespace-nowrap"><b>${o.customer}</b> <span class="text-xs muted">${esc(cust(o.customer)?.name || "")}</span></td><td class="muted">${esc(o.tracking)}</td><td>${o.iso2}</td><td>${esc(o.receiver)}</td><td class="num">${o.packages.length}</td><td class="num">${kg(o.billed)}</td><td title="${custRoute(o.route) !== o.route ? `Mã tuyến thật: ${esc(o.route)}` : ""}">${esc(custRoute(o.route))}</td><td>${badge(o.status, STATUS_TONE[o.status])}</td><td class="num ${Number(o.sell) ? "font-medium" : ""}" style="${Number(o.sell) ? "" : "color:#d97706"}">${Number(o.sell) ? money(o.sell) : "Chưa có giá"}</td></tr>`).join("") || `<tr><td colspan="12" class="py-6 text-center muted">${lk ? "Không có mã nào đủ điều kiện." : "Không có đơn chưa lên bảng kê."}</td></tr>`}
   </tbody></table></div>`;
 }
 function vStatement(s) {
@@ -2210,11 +2211,11 @@ function groupDialog(code) {
     <div class="flex justify-end gap-2"><button class="btn o" data-a="close">Đóng</button>${m ? `<button class="btn" data-a="gr-save">${g ? "Lưu & tính lại giá" : "Thêm nhóm"}</button>` : ""}</div>
     ${g ? `<section class="grid gap-2"><b class="text-sm">Bảng giá bán của nhóm theo tuyến</b>
       <div class="card scroll"><table class="t"><thead><tr><th>Tuyến</th><th>Nhóm đang dùng</th><th>Xem bảng giá</th></tr></thead><tbody>
-      ${rows.map((x) => `<tr><td><b>${esc(x.rc)}</b></td><td>${x.own.length ? badge(`Bảng riêng từ ${V.viDate(x.own[0].effectiveFrom)}${x.own[0].effectiveTo ? ` đến ${V.viDate(x.own[0].effectiveTo)}` : ""}`, "info") : `Giá chung × (1 ${Number(g.adjust) < 0 ? "−" : "+"} ${Math.abs(Number(g.adjust))}%)`}</td><td>${x.own.length ? pv(x.own[0].id, "Bảng riêng") : x.gen ? pv(`${x.gen.id}:${code}`, `Giá nhóm (${GT.pctLabel(g.adjust)})`) : ""}</td></tr>`).join("") || `<tr><td colspan="3" class="py-4 text-center muted">Chưa có bảng giá bán.</td></tr>`}
+      ${rows.map((x) => `<tr><td><b title="${custRoute(x.rc) !== x.rc ? `Mã tuyến thật: ${esc(x.rc)}` : ""}">${esc(custRoute(x.rc))}</b></td><td>${x.own.length ? badge(`Bảng riêng từ ${V.viDate(x.own[0].effectiveFrom)}${x.own[0].effectiveTo ? ` đến ${V.viDate(x.own[0].effectiveTo)}` : ""}`, "info") : `Giá chung × (1 ${Number(g.adjust) < 0 ? "−" : "+"} ${Math.abs(Number(g.adjust))}%)`}</td><td>${x.own.length ? pv(x.own[0].id, "Bảng riêng") : x.gen ? pv(`${x.gen.id}:${code}`, `Giá nhóm (${GT.pctLabel(g.adjust)})`) : ""}</td></tr>`).join("") || `<tr><td colspan="3" class="py-4 text-center muted">Chưa có bảng giá bán.</td></tr>`}
       </tbody></table></div>
       <p class="text-xs muted">Tuyến dùng giá chung tự cập nhật theo % nhóm (bấm “Giá nhóm” để xem bảng đã nhân %). Tuyến có bảng riêng không cộng % nhóm.</p>
       ${pm ? `<div class="card grid gap-2 p-3 sm:grid-cols-[1fr_170px_auto] sm:items-end">
-        <label class="f"><span>Thêm tuyến bảng giá riêng</span><select class="inp" id="gr-own-route"><option value="">— Chọn tuyến —</option>${rows.filter((x) => x.gen && !x.own.length).map((x) => `<option>${esc(x.rc)}</option>`).join("")}</select></label>
+        <label class="f"><span>Thêm tuyến bảng giá riêng</span><select class="inp" id="gr-own-route"><option value="">— Chọn tuyến —</option>${rows.filter((x) => x.gen && !x.own.length).map((x) => `<option value="${esc(x.rc)}">${esc(custRoute(x.rc))}</option>`).join("")}</select></label>
         <label class="f"><span>Áp dụng từ ngày</span><input class="inp" type="date" id="gr-own-from" value="${t}"></label>
         <button class="btn o" data-a="gr-own">+ Tạo bảng riêng</button>
         <p class="text-xs muted sm:col-span-3">Sao chép bảng giá bán chung × (1 + % nhóm hiện tại) thành phiên bản riêng của nhóm. Đơn có ngày gửi trước ngày áp dụng vẫn dùng giá cũ — chọn ngày sớm hơn nếu muốn áp cho cả đơn đã có (đơn đã khóa giá không đổi). Có file giá riêng? <button class="text-left" style="color:var(--accent)" data-a="pimp-open-scope" data-t="GROUP" data-id="${esc(code)}">Import bảng giá riêng cho nhóm ${esc(code)}</button>.</p></div>` : ""}

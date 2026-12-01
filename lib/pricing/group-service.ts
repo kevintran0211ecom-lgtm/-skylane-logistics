@@ -10,6 +10,7 @@ import { viDate } from "./versioning";
 import type { ImportBlock } from "./import-excel";
 import type { Currency } from "./engine";
 import type { ImportCommitResult } from "./import-types";
+import { getRouteAliases } from "@/lib/catalog/route-alias-server";
 
 export class GroupTableError extends Error {}
 
@@ -50,7 +51,8 @@ export async function getPriceGroupDetail(code: string) {
     .map((v) => ({ routeCode: v.routeCode, generalVersionId: v.id, generalFrom: v.effectiveFrom, own: own.filter((o) => o.routeCode === v.routeCode) }));
   // Tuyến chỉ có bảng riêng (không có giá chung)
   for (const o of own) if (!seen.has(o.routeCode) && seen.add(o.routeCode)) routesInfo.push({ routeCode: o.routeCode, generalVersionId: 0, generalFrom: "", own: own.filter((x) => x.routeCode === o.routeCode) });
-  return { code: g.code, adjustPct: g.adjustPct, routes: routesInfo, members, others };
+  const A = await getRouteAliases(); // giá bán: kèm tên tuyến khách thấy
+  return { code: g.code, adjustPct: g.adjustPct, routes: routesInfo.map((r) => ({ ...r, customerLabel: A.label(r.routeCode) })), members, others };
 }
 export type PriceGroupDetail = NonNullable<Awaited<ReturnType<typeof getPriceGroupDetail>>>;
 

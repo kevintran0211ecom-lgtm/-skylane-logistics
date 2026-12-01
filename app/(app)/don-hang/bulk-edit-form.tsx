@@ -98,9 +98,15 @@ export function BulkEditForm({
     );
   }
 
+  // Tuyến chỉ định: mã thật · Tuyến vận chuyển: tên khách thấy (nếu đã đặt)
   const routeOptions = routes.map((r) => (
     <option key={r.code} value={r.code}>
       {r.code} ({r.serviceType})
+    </option>
+  ));
+  const customerRouteOptions = routes.map((r) => (
+    <option key={r.code} value={r.code}>
+      {r.customerName || r.code} ({r.serviceType})
     </option>
   ));
 
@@ -125,7 +131,7 @@ export function BulkEditForm({
             <option value="" disabled>
               — Chọn —
             </option>
-            {routeOptions}
+            {customerRouteOptions}
           </NativeSelect>
         </Row>
         )}

@@ -9,7 +9,7 @@ import { missingCodes, searchMode } from "@/lib/search";
 import { OrdersView } from "./orders-view";
 import { requirePage } from "@/lib/auth/session";
 import { BULK_FIELDS_BY_ROLE, can } from "@/lib/auth/permissions";
-import { getRouteAliases } from "@/lib/catalog/route-alias-server";
+import { getRouteLabelRecord } from "@/lib/catalog/route-alias-server";
 
 export const metadata = { title: "Quản lý vận đơn — SkyLane" };
 
@@ -21,7 +21,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const PAGE_SIZE = parsePageSize(sp.size, 300); // mặc định 300 dòng như bản chạy thử
   const mode = searchMode(filter.q);
   const editFields = [...ORDER_EDIT_FIELDS_BY_ROLE[user.role]];
-  const [{ rows, total, totals, counts }, routes, pendingDrafts, customers, found, iso2s, aliases] = await Promise.all([
+  const [{ rows, total, totals, counts }, routes, pendingDrafts, customers, found, iso2s, routeLabels] = await Promise.all([
     listOrders({ ...filter, page, pageSize: PAGE_SIZE, saleUserId: user.saleScope }),
     listActiveRoutes(),
     can(user.role, "drafts.view") ? countPendingDrafts() : 0,
@@ -29,12 +29,8 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     // Tìm nhiều mã: báo những mã không có trong hệ thống
     mode.kind === "codes" ? listOrderCodes({ q: filter.q, saleUserId: user.saleScope }, mode.codes.length * 2) : null,
     listOrderIso2(user.saleScope),
-    getRouteAliases(),
+    getRouteLabelRecord(), // tên tuyến khách thấy (đặt ở Tuyến vận chuyển / Kho bảng giá)
   ]);
-  // Tên tuyến khách thấy (đặt ở Tuyến vận chuyển) — chỉ tuyến có tên riêng
-  const routeLabels = Object.fromEntries(
-    [...new Set(rows.map((r) => r.routeCode))].map((c) => [c, aliases.label(c)] as const).filter(([c, l]) => c !== l),
-  );
   const quick = {
     customers: customers.map((c): [string, string] => [c.code, `${c.code} — ${c.name}`]),
     routes: [...new Set([...routes.map((r) => r.code), ...(filter.asg ? [filter.asg] : [])])].map((code): [string, string] => {

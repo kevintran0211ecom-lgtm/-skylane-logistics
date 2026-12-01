@@ -54,7 +54,7 @@ export function CreateOrderForm({ routes, customers, onDone }: { routes: RouteOp
             </option>
             {routes.map((r) => (
               <option key={r.code} value={r.code}>
-                {r.code} ({r.serviceType})
+                {r.customerName || r.code} ({r.serviceType})
               </option>
             ))}
           </NativeSelect>

@@ -30,7 +30,8 @@ import { PackagesForm } from "./packages-form";
 import { OrderDetailForm } from "./order-detail-form";
 import type { BulkField } from "@/lib/orders/schemas";
 
-export type RouteOption = { code: string; name: string; serviceType: string };
+/** customerName: tên tuyến khách thấy — ô chọn Tuyến vận chuyển hiện tên này; Tuyến chỉ định luôn hiện mã thật */
+export type RouteOption = { code: string; name: string; serviceType: string; customerName?: string | null };
 export type CustomerOption = { code: string; name: string; hasSync: boolean; sheetUrl?: string | null };
 
 export { STATUS_TONE };
@@ -118,7 +119,7 @@ export function OrdersView(props: {
       tracking: { label: "Tracking", get: (o) => o.trackingNumber },
       customer: { label: "Mã KH", get: (o) => o.customerCode },
       customerName: { label: "Tên khách hàng", get: (o) => o.customerName },
-      route: { label: "Tuyến", get: (o) => o.routeCode },
+      route: { label: "Tuyến", get: (o) => routeLabels[o.routeCode] ?? o.routeCode },
       iso2: { label: "Điểm đến", get: (o) => o.destinationIso2 },
       status: { label: "Trạng thái", get: (o) => o.status },
       receiver: { label: "Người nhận", get: (o) => o.receiverName },
@@ -168,10 +169,9 @@ export function OrdersView(props: {
         cell: ({ row: { original: o } }) => {
           const label = routeLabels[o.routeCode];
           return label ? (
-            <div className="whitespace-nowrap" title={`Khách thấy: ${label} · Mã tuyến thật: ${o.routeCode}`}>
-              <span className="font-medium text-sky-700">{label}</span>
-              <span className="block text-xs text-muted-foreground">{o.routeCode}</span>
-            </div>
+            <span className="whitespace-nowrap font-medium text-sky-700" title={`Tên khách thấy · mã tuyến thật: ${o.routeCode}`}>
+              {label}
+            </span>
           ) : (
             <span className="whitespace-nowrap">{o.routeCode}</span>
           );

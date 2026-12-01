@@ -10,6 +10,7 @@ import { parseCodeList } from "@/lib/search";
 import { isIsoDate } from "@/lib/pricing/versioning";
 import { CreateStatementForm } from "./create-statement-form";
 import { requirePage } from "@/lib/auth/session";
+import { getRouteLabelRecord } from "@/lib/catalog/route-alias-server";
 
 export const metadata = { title: "Tạo bảng kê — SkyLane" };
 
@@ -39,6 +40,7 @@ export default async function CreateStatementPage({ searchParams }: { searchPara
     return `/bang-ke/tao${p.size ? `?${p}` : ""}`;
   };
   const names = Object.fromEntries(customers.map((c) => [c.code, c.name]));
+  const routeLabels = await getRouteLabelRecord(); // bảng kê gửi khách: tên tuyến khách thấy
 
   return (
     <>
@@ -108,7 +110,7 @@ export default async function CreateStatementPage({ searchParams }: { searchPara
       )}
       {lookup && lookup.okIds.length === 0 && <Alert tone="info" className="mb-3">Không có mã nào đủ điều kiện lên bảng kê.</Alert>}
       {!(lookup && lookup.okIds.length === 0) && (
-        <CreateStatementForm key={`${customer?.code ?? "*"}|${from}|${to}|${q}`} customer={customer} names={names} orders={orders} from={lookup ? undefined : from} to={lookup ? undefined : to} preselectAll={!!lookup} />
+        <CreateStatementForm key={`${customer?.code ?? "*"}|${from}|${to}|${q}`} customer={customer} names={names} routeLabels={routeLabels} orders={orders} from={lookup ? undefined : from} to={lookup ? undefined : to} preselectAll={!!lookup} />
       )}
     </>
   );

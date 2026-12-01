@@ -199,7 +199,9 @@ function GroupTables({ code, canManage, canPricing, onNotice }: { code: string; 
             <tbody>
               {d.routes.map((r) => (
                 <tr key={r.routeCode} className="border-t">
-                  <td className="px-3 py-2 font-medium">{r.routeCode}</td>
+                  <td className="px-3 py-2 font-medium" title={r.customerLabel !== r.routeCode ? `Mã tuyến thật: ${r.routeCode}` : undefined}>
+                    {r.customerLabel}
+                  </td>
                   <td className="px-3 py-2">
                     {r.own.length ? (
                       <Badge tone="info">Bảng riêng từ {viDate(r.own[0].effectiveFrom)}{r.own[0].effectiveTo ? ` đến ${viDate(r.own[0].effectiveTo)}` : ""}</Badge>
@@ -239,7 +241,7 @@ function GroupTables({ code, canManage, canPricing, onNotice }: { code: string; 
                 <option value="">— Chọn tuyến —</option>
                 {free.map((r) => (
                   <option key={r.routeCode} value={r.routeCode}>
-                    {r.routeCode}
+                    {r.customerLabel}
                   </option>
                 ))}
               </NativeSelect>

@@ -230,7 +230,7 @@ export type OrderDetail = NonNullable<Awaited<ReturnType<typeof getOrderDetail>>
 
 export const listActiveRoutes = () =>
   db
-    .select({ code: routes.routeCode, name: routes.name, serviceType: routes.serviceType })
+    .select({ code: routes.routeCode, name: routes.name, serviceType: routes.serviceType, customerName: routes.customerName })
     .from(routes)
     .where(eq(routes.isActive, true))
     .orderBy(asc(routes.routeCode));

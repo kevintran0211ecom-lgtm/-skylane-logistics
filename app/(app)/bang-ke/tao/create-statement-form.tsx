@@ -15,6 +15,7 @@ import { formatMoney } from "@/lib/utils";
 import { sumOrders, type OrderTotals } from "@/lib/orders/totals";
 import { boxAt, colFromEvent, CopyBox, type CopyBoxState } from "@/components/copy-box";
 import type { CopyColumns } from "@/lib/copy-box";
+import { routeLabelOf } from "@/lib/catalog/route-alias";
 
 const totalsOf = (list: UnbilledOrder[]) =>
   sumOrders(list.map((o) => ({ packageCount: o.packageCount, actualWeight: "0", billedWeight: o.billedWeight, shippedWeight: "0", costAmount: "0", sellAmount: o.totalAmount ?? "0" })));
@@ -41,6 +42,7 @@ function SumLine({ label, t, noPrice, strong }: { label: string; t: OrderTotals;
 export function CreateStatementForm({
   customer,
   names,
+  routeLabels,
   orders,
   from,
   to,
@@ -49,6 +51,8 @@ export function CreateStatementForm({
   /** null = tất cả khách hàng → mỗi khách 1 bảng kê */
   customer: { code: string; name: string } | null;
   names: Record<string, string>;
+  /** Tên tuyến khách thấy { mã thật: tên } */
+  routeLabels: Record<string, string>;
   orders: UnbilledOrder[];
   from?: string;
   to?: string;
@@ -95,11 +99,11 @@ export function CreateStatementForm({
       receiver: { label: "Người nhận", get: (o) => o.receiverName },
       pkgs: { label: "Số kiện", get: (o) => o.packageCount },
       billed: { label: "Cân tính phí", get: (o) => formatKg(o.billedWeight) },
-      route: { label: "Tuyến", get: (o) => o.routeCode },
+      route: { label: "Tuyến", get: (o) => routeLabelOf(routeLabels, o.routeCode) },
       status: { label: "Trạng thái", get: (o) => o.status },
       amount: { label: "Chi phí", get: (o) => (Number(o.totalAmount) ? formatMoney(o.totalAmount) : "") },
     }),
-    [],
+    [routeLabels],
   );
   const toggle = (id: number) =>
     setSelected((s) => {
@@ -231,7 +235,9 @@ export function CreateStatementForm({
               <TD data-col="receiver" className="max-w-40 truncate">{o.receiverName}</TD>
               <TD data-col="pkgs" className="text-right tabular-nums">{o.packageCount}</TD>
               <TD data-col="billed" className="text-right tabular-nums">{formatKg(o.billedWeight)}</TD>
-              <TD data-col="route">{o.routeCode}</TD>
+              <TD data-col="route" title={routeLabels[o.routeCode] ? `Mã tuyến thật: ${o.routeCode}` : undefined}>
+                {routeLabelOf(routeLabels, o.routeCode)}
+              </TD>
               <TD data-col="status">
                 <Badge tone="muted">{o.status}</Badge>
               </TD>
