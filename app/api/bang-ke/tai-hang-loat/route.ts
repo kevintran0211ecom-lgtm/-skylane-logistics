@@ -32,7 +32,7 @@ export async function POST(req: Request) {
   const names = uniqueFileNames(files.map((f) => f.name));
   const zip = createZip(files.map((f, i) => ({ name: names[i], data: f.data })));
   const stamp = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Saigon" }).format(new Date());
-  return new Response(zip, {
+  return new Response(zip.buffer as ArrayBuffer, {
     headers: {
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename="Bang-ke-${stamp}-${files.length}.zip"`,

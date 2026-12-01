@@ -47,7 +47,8 @@ export function uniqueFileNames(names: string[]): string[] {
   });
 }
 
-export function createZip(entries: ZipEntry[]): Uint8Array {
+/** Trả về mảng byte phủ trọn ArrayBuffer riêng (dùng được .buffer làm body Response / Blob) */
+export function createZip(entries: ZipEntry[]): Uint8Array<ArrayBuffer> {
   const enc = new TextEncoder();
   const locals: Uint8Array[] = [];
   const centrals: Uint8Array[] = [];
@@ -97,7 +98,7 @@ export function createZip(entries: ZipEntry[]): Uint8Array {
   ev.setUint16(10, entries.length, true);
   ev.setUint32(12, cdSize, true);
   ev.setUint32(16, offset, true);
-  const out = new Uint8Array(offset + cdSize + 22);
+  const out = new Uint8Array(new ArrayBuffer(offset + cdSize + 22));
   let p = 0;
   for (const part of [...locals, ...centrals, end]) {
     out.set(part, p);
