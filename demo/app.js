@@ -3,7 +3,7 @@
 // Module thật của dự án (biên dịch từ lib/*.ts)
 // =============================================================================
 const E = __M.engine, IX = __M.importExcel, V = __M.versioning, IP = __M.importParse, SF = __M.statementFmt, RF = __M.receiptFmt, P = __M.permissions;
-const SL = __M.search, TT = __M.totals, ED = __M.edit, XL = __M.excelLayout, PT = __M.priceTemplate, OT = __M.orderTemplate, GT = __M.groupTable, RS = __M.repriceSummary, QI = __M.quoteInput, SQ = __M.sellQuote, OX = __M.orderExport, QR = __M.portalRules, XE = __M.excelEdit, ZP = __M.zip;
+const SL = __M.search, TT = __M.totals, ED = __M.edit, XL = __M.excelLayout, PT = __M.priceTemplate, OT = __M.orderTemplate, GT = __M.groupTable, RS = __M.repriceSummary, QI = __M.quoteInput, SQ = __M.sellQuote, OX = __M.orderExport, QR = __M.portalRules, XE = __M.excelEdit, ZP = __M.zip, PE = __M.priceEdit;
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -1720,9 +1720,13 @@ const MODE_LABEL = { MA_TRAN: "Ma trận", THEO_KG: "Theo kg", "MA_TRAN+THEO_KG"
 const VSTATUS = { ACTIVE: ["Đang áp dụng", "ok"], DRAFT: ["Nháp", "muted"], ARCHIVED: ["Đã hủy", "bad"] };
 function vPricing() {
   if (ui.ver) return vVersion(S.versions.find((v) => v.id === ui.ver));
-  const list = S.versions.filter((v) => (!ui.verKind || v.kind === ui.verKind) && (!ui.verRoute || v.routeCode === ui.verRoute)).sort((a, b) => a.routeCode.localeCompare(b.routeCode) || a.kind.localeCompare(b.kind) || (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
+  let [vf, vt] = [ui.verFrom || "", ui.verTo || ""];
+  if (vf && vt && vf > vt) [vf, vt] = [vt, vf];
+  const list = S.versions.filter((v) => (!ui.verKind || v.kind === ui.verKind) && (!ui.verRoute || v.routeCode === ui.verRoute) && PE.versionInRange(v, vf || undefined, vt || undefined)).sort((a, b) => a.routeCode.localeCompare(b.routeCode) || a.kind.localeCompare(b.kind) || (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
   return head("Kho bảng giá", "Mỗi lần nhập tạo phiên bản theo ngày hiệu lực; phiên bản cũ giữ nguyên để tính đúng đơn quá khứ.", `<button class="btn o" data-a="pimp-template">⬇ File Excel mẫu</button>${can("pricing.manage") ? `<button class="btn" data-a="pimp-open">Import bảng giá (Excel)</button>` : ""}`) + `
-  <div class="mb-3 flex flex-wrap gap-2"><select class="inp" style="width:220px" data-c="ver-route"><option value="">Tất cả tuyến</option>${S.routes.map((r) => `<option ${r.code === ui.verRoute ? "selected" : ""}>${esc(r.code)}</option>`).join("")}</select><select class="inp" style="width:160px" data-c="ver-kind"><option value="">Giá gốc & bán</option><option value="COST" ${ui.verKind === "COST" ? "selected" : ""}>Giá gốc</option><option value="SELL" ${ui.verKind === "SELL" ? "selected" : ""}>Giá bán</option></select></div>
+  <div class="mb-3 flex flex-wrap gap-2"><select class="inp" style="width:220px" data-c="ver-route"><option value="">Tất cả tuyến</option>${S.routes.map((r) => `<option ${r.code === ui.verRoute ? "selected" : ""}>${esc(r.code)}</option>`).join("")}</select><select class="inp" style="width:160px" data-c="ver-kind"><option value="">Giá gốc & bán</option><option value="COST" ${ui.verKind === "COST" ? "selected" : ""}>Giá gốc</option><option value="SELL" ${ui.verKind === "SELL" ? "selected" : ""}>Giá bán</option></select>
+    <span class="flex items-center gap-1 text-sm muted" title="Bảng giá có hiệu lực trong khoảng này — chọn 1 ngày để xem bảng giá áp dụng tại ngày đó">Hiệu lực <input class="inp" type="date" data-c="ver-from" value="${esc(ui.verFrom || "")}" style="width:150px" aria-label="Hiệu lực từ ngày"> → <input class="inp" type="date" data-c="ver-to" value="${esc(ui.verTo || "")}" style="width:150px" aria-label="Hiệu lực đến ngày"></span>
+    ${ui.verRoute || ui.verKind || ui.verFrom || ui.verTo ? `<button class="btn g" data-a="ver-qclear">✕ Xóa lọc</button>` : ""}<span class="ml-auto self-center text-sm muted">${list.length} bảng giá</span></div>
   <div class="card scroll"><table class="t"><thead><tr><th>#</th><th>Tuyến</th><th>Loại</th><th>Phạm vi</th><th>Chế độ</th><th>Hiệu lực</th><th class="num">Vùng / Nước</th><th>Trạng thái</th>${can("pricing.manage") ? "<th></th>" : ""}</tr></thead><tbody>
   ${list.map((v) => `<tr class="cursor-pointer" data-a="ver-open" data-id="${v.id}"><td style="color:var(--accent)">${v.id}</td><td><b>${esc(v.routeCode)}</b></td><td>${badge(v.kind === "COST" ? "Giá gốc" : "Giá bán", v.kind === "COST" ? "warn" : "info")}</td><td>${scopeLabel(v)}</td><td>${MODE_LABEL[v.mode]}</td><td class="num">${V.viDate(v.effectiveFrom)} → ${V.viDate(v.effectiveTo)}</td><td class="num">${v.zones.length} / ${v.zones.reduce((t, z) => t + z.countries.length, 0)}</td><td>${badge(...VSTATUS[v.status || "ACTIVE"])}</td>${can("pricing.manage") ? `<td>${(v.status || "ACTIVE") === "ACTIVE" ? `<button class="btn g sm" style="color:#dc2626" data-a="cx-open" data-kind="version" data-id="${v.id}">Hủy</button>` : `<button class="btn g sm" style="color:#047857" data-a="ver-toggle" data-id="${v.id}">Khôi phục</button>`}</td>` : ""}</tr>`).join("")}
   </tbody></table></div>`;
@@ -1731,15 +1735,52 @@ function vVersion(v) {
   const weights = [...new Set(v.zones.flatMap((z) => z.matrix.map((t) => Number(t.weightMax))))].sort((a, b) => a - b);
   const ranges = [...new Map(v.zones.flatMap((z) => z.perKg).map((t) => [`${t.weightMin}|${t.weightMax}`, t])).values()].sort((a, b) => a.weightMin - b.weightMin);
   const hist = S.versions.filter((x) => x.routeCode === v.routeCode && x.kind === v.kind && x.customerCode === v.customerCode && x.priceGroupCode === v.priceGroupCode).sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
-  const st = v.status || "ACTIVE";
+  const st = v.status || "ACTIVE", editing = ui.verEdit === v.id, canEdit = can("pricing.manage") && st !== "ARCHIVED";
+  const imp = verImpact(v);
+  const cellHtml = (t, key, val) => !t ? "–" : editing ? `<input class="inp num" data-c="pe-cell" data-k="${key}" value="${esc(Number(val).toLocaleString("vi-VN"))}" data-cur="${esc(String(val))}" style="width:110px;height:28px;text-align:right" aria-label="Giá">` : money(val);
+  const editBar = !canEdit ? "" : `<div class="mb-3 flex flex-wrap items-center gap-2">${editing
+    ? `<button class="btn" data-a="pe-save" id="pe-save" disabled>Lưu thay đổi</button><button class="btn g" data-a="pe-cancel">Hủy sửa</button>`
+    : `<button class="btn o" data-a="pe-edit">✎ Sửa giá</button>`}<span class="text-xs muted">🔒 Lưu sẽ tính lại <b style="color:var(--ink)">${imp.unlocked}</b> đơn chưa khóa giá thuộc phiên bản này; <b style="color:var(--ink)">${imp.locked}</b> đơn đã khóa giá giữ nguyên.</span><span id="pe-msg" class="text-xs"></span></div>`;
   return `<button class="btn g sm mb-2" data-a="ver-back">‹ Kho bảng giá</button>` + head(`#${v.id} · ${v.routeCode}`, v.name, can("pricing.manage") ? (st === "ACTIVE" ? `<button class="btn o" style="color:#dc2626" data-a="cx-open" data-kind="version" data-id="${v.id}">Hủy bảng giá</button>` : `<button class="btn o" style="color:#047857" data-a="ver-toggle" data-id="${v.id}">Khôi phục</button>`) : "") + `
   <div class="mb-4 grid gap-3 lg:grid-cols-[1fr_320px]"><div class="card grid grid-cols-2 gap-3 p-4 text-sm sm:grid-cols-4">
     <div><p class="text-xs muted">Loại</p>${v.kind === "COST" ? "Giá gốc" : "Giá bán"}</div><div><p class="text-xs muted">Phạm vi</p>${scopeLabel(v)}</div><div><p class="text-xs muted">Chế độ</p>${MODE_LABEL[v.mode]}</div><div><p class="text-xs muted">Trạng thái</p>${badge(...VSTATUS[st])}</div>
     <div><p class="text-xs muted">Hiệu lực từ</p>${V.viDate(v.effectiveFrom)}</div><div><p class="text-xs muted">Đến</p>${v.effectiveTo ? V.viDate(v.effectiveTo) : "Không thời hạn"}</div><div class="col-span-2"><p class="text-xs muted">Ghi chú</p>${esc(v.note)}</div></div>
     <div class="card p-4 text-sm"><p class="mb-2 font-medium">Lịch sử phiên bản</p>${hist.map((h) => `<div class="flex justify-between gap-2 py-0.5"><a href="#bang-gia" data-a="ver-open" data-id="${h.id}" style="color:${h.id === v.id ? "var(--ink)" : "var(--accent)"};font-weight:${h.id === v.id ? 600 : 400}">#${h.id} · ${V.viDate(h.effectiveFrom)} → ${V.viDate(h.effectiveTo)}</a>${badge(...VSTATUS[h.status || "ACTIVE"])}</div>`).join("")}</div></div>
   <div class="mb-3 flex flex-wrap gap-2">${v.zones.map((z) => `<span class="card px-3 py-1.5 text-sm"><b>${z.zoneCode}</b> <span class="muted">${z.countries.join(", ")}</span></span>`).join("")}</div>
-  ${weights.length ? `<h3 class="mb-2 font-semibold">Ma trận — giá trọn mốc (VND)</h3><div class="card scroll mb-4" style="max-height:420px"><table class="t"><thead><tr><th>Mốc ≤ kg</th>${v.zones.map((z) => `<th class="num">${z.zoneCode}<div class="font-normal">${z.countries.slice(0, 3).join(", ")}${z.countries.length > 3 ? "…" : ""}</div></th>`).join("")}</tr></thead><tbody>${weights.map((w) => `<tr><td class="num" style="text-align:left"><b>${kg(w)}</b></td>${v.zones.map((z) => { const t = z.matrix.find((m) => Number(m.weightMax) === w); return `<td class="num">${t ? money(t.price) : "–"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
-  ${ranges.length ? `<h3 class="mb-2 font-semibold">Theo kg — đơn giá/kg (VND)</h3><div class="card scroll"><table class="t"><thead><tr><th>Khoảng cân</th>${v.zones.map((z) => `<th class="num">${z.zoneCode}</th>`).join("")}</tr></thead><tbody>${ranges.map((r) => `<tr><td>&gt; ${kg(r.weightMin) === "–" ? "0" : kg(r.weightMin)} ${r.weightMax ? "– " + kg(r.weightMax) : "trở lên"} kg</td>${v.zones.map((z) => { const t = z.perKg.find((p) => p.weightMin === r.weightMin && p.weightMax === r.weightMax); return `<td class="num">${t ? money(t.unitPrice) : "–"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}`;
+  <div id="pe-box" data-id="${v.id}">${editBar}
+  ${weights.length ? `<h3 class="mb-2 font-semibold">Ma trận — giá trọn mốc (VND)</h3><div class="card scroll mb-4" style="max-height:420px"><table class="t"><thead><tr><th>Mốc ≤ kg</th>${v.zones.map((z) => `<th class="num">${z.zoneCode}<div class="font-normal">${z.countries.slice(0, 3).join(", ")}${z.countries.length > 3 ? "…" : ""}</div></th>`).join("")}</tr></thead><tbody>${weights.map((w) => `<tr><td class="num" style="text-align:left"><b>${kg(w)}</b></td>${v.zones.map((z, zi) => { const t = z.matrix.find((m) => Number(m.weightMax) === w); return `<td class="num">${cellHtml(t, `m:${zi}:${z.matrix.indexOf(t)}`, t?.price)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}
+  ${ranges.length ? `<h3 class="mb-2 font-semibold">Theo kg — đơn giá/kg (VND)</h3><div class="card scroll"><table class="t"><thead><tr><th>Khoảng cân</th>${v.zones.map((z) => `<th class="num">${z.zoneCode}</th>`).join("")}</tr></thead><tbody>${ranges.map((r) => `<tr><td>&gt; ${kg(r.weightMin) === "–" ? "0" : kg(r.weightMin)} ${r.weightMax ? "– " + kg(r.weightMax) : "trở lên"} kg</td>${v.zones.map((z, zi) => { const t = z.perKg.find((p) => p.weightMin === r.weightMin && p.weightMax === r.weightMax); return `<td class="num">${cellHtml(t, `k:${zi}:${z.perKg.indexOf(t)}`, t?.unitPrice)}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>` : ""}</div>`;
+}
+// ---- Sửa giá trong phiên bản — logic thật lib/pricing/price-edit.ts; đơn đã khóa giá giữ nguyên
+/** Đơn thuộc phiên bản: đúng tuyến (giá gốc theo tuyến chỉ định), đúng phạm vi, ngày tính giá trong hiệu lực */
+const verOrderPred = (v) => (o) => (v.kind === "COST" ? (o.assigned || o.route) === v.routeCode : o.route === v.routeCode)
+  && (v.kind !== "SELL" || (v.customerCode ? o.customer === v.customerCode : v.priceGroupCode ? cust(o.customer)?.group === v.priceGroupCode : true))
+  && PE.dateInVersion(pd(o), v);
+const verImpact = (v) => { const os = S.orders.filter(verOrderPred(v)); return { unlocked: os.filter((o) => !o.locked).length, locked: os.filter((o) => o.locked).length }; };
+const peCells = (box) => [...$$('[data-c="pe-cell"]', box)].map((i) => ({ key: i.dataset.k, label: i.dataset.k, current: i.dataset.cur }));
+const peValues = (box) => Object.fromEntries([...$$('[data-c="pe-cell"]', box)].map((i) => [i.dataset.k, i.value]));
+function peRefresh(box) {
+  const p = PE.planPriceEdits(peCells(box), peValues(box));
+  for (const i of $$('[data-c="pe-cell"]', box)) {
+    const err = p.errors[i.dataset.k], ch = p.changes.find((c) => c.key === i.dataset.k);
+    i.style.borderColor = err ? "#dc2626" : ch ? "#d97706" : ""; i.style.background = err ? "#fef2f2" : ch ? "#fffbeb" : "";
+    i.title = err || (ch ? `Cũ: ${money(ch.from)}` : "");
+  }
+  const n = p.changes.length, bad = Object.keys(p.errors).length, btn = $("#pe-save");
+  btn.disabled = !n || bad > 0; btn.textContent = n ? `Lưu ${n} ô thay đổi` : "Lưu thay đổi";
+  $("#pe-msg").innerHTML = bad ? `<span style="color:#dc2626">${bad} ô giá chưa hợp lệ (nhập số nguyên VND, vd 250.000)</span>` : "";
+}
+function peSave() {
+  const box = $("#pe-box"), v = S.versions.find((x) => x.id === Number(box.dataset.id));
+  const p = PE.planPriceEdits(peCells(box), peValues(box));
+  if (Object.keys(p.errors).length || !p.changes.length) return;
+  for (const c of p.changes) {
+    const [kind, zi, ti] = c.key.split(":"), z = v.zones[Number(zi)];
+    if (kind === "m") z.matrix[Number(ti)].price = String(c.to); else z.perKg[Number(ti)].unitPrice = String(c.to);
+  }
+  const r = repriceWhere(S, verOrderPred(v)); // đơn đã khóa: bỏ qua, chỉ đếm
+  ui.verEdit = null; save(); render();
+  toast(`Đã cập nhật ${p.changes.length} ô giá; tính lại ${r.repriced} đơn chưa khóa giá${r.locked ? `; ${r.locked} đơn đã khóa giá giữ nguyên` : ""}${r.failed.length ? `; ${r.failed.length} đơn không tra được giá` : ""}.`, r.failed.length ? "warn" : "ok");
 }
 function priceSample() {
   const fz = S.versions.find((v) => v.routeCode === "VNFZZXR" && v.kind === "COST" && !v.effectiveTo);
@@ -2444,7 +2485,11 @@ const A = {
   "qp-clear": () => { ui.quote.rows = [QI.emptyPackageRow()]; qpDialog(); },
   "qp-done": () => closeDialog(),
   "ver-open": (el, e) => { e.preventDefault(); ui.ver = Number(el.dataset.id); render(); },
-  "ver-back": () => { ui.ver = null; render(); },
+  "ver-back": () => { ui.ver = null; ui.verEdit = null; render(); },
+  "ver-qclear": () => { ui.verRoute = ui.verKind = ui.verFrom = ui.verTo = ""; render(); },
+  "pe-edit": () => { ui.verEdit = ui.ver; render(); },
+  "pe-cancel": () => { ui.verEdit = null; render(); },
+  "pe-save": () => peSave(),
   "ver-toggle": (el) => {
     const v = S.versions.find((x) => x.id === Number(el.dataset.id));
     if ((v.status || "ACTIVE") === "ACTIVE") return cancelDialog("version", v.id);
@@ -2766,6 +2811,7 @@ document.addEventListener("change", (e) => {
   else if (c === "pi-kind") { $("#pi-scope-box").style.display = el.value === "SELL" ? "" : "none"; $("#pi-commit").disabled = true; }
   else if (c === "pi-scope") { $("#pi-scode-box").style.display = el.value === "DEFAULT" ? "none" : ""; $("#pi-scode-label").textContent = el.value === "CUSTOMER" ? "Khách hàng *" : "Nhóm giá *"; $("#pi-scode").innerHTML = scopeOptions(el.value); $("#pi-commit").disabled = true; }
   else if (c === "ver-kind") { ui.verKind = el.value; render(); }
+  else if (c === "ver-from" || c === "ver-to") { ui[c === "ver-from" ? "verFrom" : "verTo"] = el.value; render(); }
   else if (c === "stn-cust") { ui.stNew = { ...ui.stNew, cust: el.value, sel: new Set() }; if (ui.stNew.q) stnLookup(ui.stNew)?.ok.forEach((o) => ui.stNew.sel.add(o.id)); render(); }
   else if (c === "stn-from" || c === "stn-to") { ui.stNew[c.slice(4)] = el.value; render(); }
   else if (c === "stn-sel") { const id = Number(el.value); el.checked ? ui.stNew.sel.add(id) : ui.stNew.sel.delete(id); render(); }
@@ -2782,6 +2828,7 @@ document.addEventListener("input", (e) => {
   if (row && el.type !== "checkbox") $("input[type=checkbox]", row).checked = true;
   if (el.dataset.qp) { const [i, k] = el.dataset.qp.split(":"); ui.quote.rows[Number(i)][k] = el.value; qpRefreshTotal(); }
   if (c === "imp-text") ui.impRows = null;
+  if (c === "pe-cell") { const box = el.closest("#pe-box"); if (box) peRefresh(box); }
   if (e.target.id === "pi-text") { ui.piSheets = null; const s = $("#pi-src"); if (s) s.textContent = "Nguồn: dữ liệu dán."; }
   if (c === "fmt") el.value = RF.formatThousands(el.value);
   if (c === "od-sell" || c === "od-unit") {

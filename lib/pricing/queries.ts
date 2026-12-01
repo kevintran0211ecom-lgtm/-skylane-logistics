@@ -14,6 +14,9 @@ export interface VersionFilter {
   routeCode?: string;
   kind?: "COST" | "SELL";
   status?: "DRAFT" | "ACTIVE" | "ARCHIVED";
+  /** Lọc thời gian: hiệu lực giao với [from, to] (YYYY-MM-DD) — cùng quy tắc versionInRange */
+  from?: string;
+  to?: string;
   page: number;
   pageSize: number;
 }
@@ -42,6 +45,8 @@ export async function listVersions(f: VersionFilter) {
     f.routeCode ? eq(pricingVersions.routeCode, f.routeCode) : undefined,
     f.kind ? eq(pricingVersions.priceKind, f.kind) : undefined,
     f.status ? eq(pricingVersions.status, f.status) : undefined,
+    f.to ? sql`${pricingVersions.effectiveFrom} <= ${f.to}` : undefined,
+    f.from ? sql`(${pricingVersions.effectiveTo} is null or ${pricingVersions.effectiveTo} >= ${f.from})` : undefined,
   );
   const [rows, [{ count }]] = await Promise.all([
     db
@@ -85,13 +90,14 @@ export async function getVersionDetail(id: number) {
       .orderBy(asc(pricingZoneCountries.iso2)),
     zoneIds.length
       ? db
-          .select({ zoneId: pricingMatrixTiers.zoneId, weightMax: pricingMatrixTiers.weightMax, price: pricingMatrixTiers.price })
+          .select({ id: pricingMatrixTiers.id, zoneId: pricingMatrixTiers.zoneId, weightMax: pricingMatrixTiers.weightMax, price: pricingMatrixTiers.price })
           .from(pricingMatrixTiers)
           .where(inArray(pricingMatrixTiers.zoneId, zoneIds))
       : [],
     zoneIds.length
       ? db
           .select({
+            id: pricingPerKgTiers.id,
             zoneId: pricingPerKgTiers.zoneId,
             weightMin: pricingPerKgTiers.weightMin,
             weightMax: pricingPerKgTiers.weightMax,

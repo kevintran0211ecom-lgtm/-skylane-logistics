@@ -2,14 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { Alert, Badge, Card, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui/misc";
+import { Alert, Badge, Card, PageHeader } from "@/components/ui/misc";
 import { getVersionDetail } from "@/lib/pricing/queries";
 import { viDate } from "@/lib/pricing/versioning";
-import { formatMoney } from "@/lib/utils";
-import { formatKg, PRICE_KIND_LABEL, PRICING_MODE_LABEL, PRICING_STATUS, scopeLabel } from "@/lib/labels";
+import { PRICE_KIND_LABEL, PRICING_MODE_LABEL, PRICING_STATUS, scopeLabel } from "@/lib/labels";
 import { requirePage } from "@/lib/auth/session";
 import { can } from "@/lib/auth/permissions";
 import { VersionActions } from "./version-actions";
+import { PriceTables } from "./price-tables";
+import { versionImpact } from "@/lib/pricing/price-edit-service";
 import { CancelButton } from "@/components/cancel-button";
 
 export default async function VersionDetailPage({ params }: { params: Promise<{ id: string }> }) {
@@ -22,13 +23,7 @@ export default async function VersionDetailPage({ params }: { params: Promise<{ 
   const currency = v.currency === "USD" ? "USD" : "VND";
   const st = PRICING_STATUS[v.status];
 
-  // Lưới ma trận: dòng = mốc cân, cột = vùng
-  const weights = [...new Set(matrix.map((t) => t.weightMax))].sort((a, b) => Number(a) - Number(b));
-  const matrixAt = new Map(matrix.map((t) => [`${t.zoneId}|${t.weightMax}`, t.price]));
-  const ranges = [...new Map(perKg.map((t) => [`${t.weightMin}|${t.weightMax ?? ""}`, t])).values()].sort(
-    (a, b) => Number(a.weightMin) - Number(b.weightMin),
-  );
-  const perKgAt = new Map(perKg.map((t) => [`${t.zoneId}|${t.weightMin}|${t.weightMax ?? ""}`, t.unitPrice]));
+  const impact = await versionImpact({ ...v, priceKind: v.priceKind as "COST" | "SELL" });
 
   return (
     <>
@@ -89,78 +84,16 @@ export default async function VersionDetailPage({ params }: { params: Promise<{ 
         ))}
       </div>
 
-      {weights.length > 0 && (
-        <>
-          <h2 className="mb-2 font-semibold">
-            Ma trận — giá trọn mốc ({currency}){v.pricingMode === "MA_TRAN+THEO_KG" && <span className="font-normal text-muted-foreground"> · áp dụng tới 20 kg</span>}
-          </h2>
-          <div className="mb-6">
-          <Table>
-            <THead>
-              <TR className="hover:bg-transparent">
-                <TH className="sticky left-0 bg-muted">Mốc ≤ kg</TH>
-                {zones.map((z) => (
-                  <TH key={z.id} className="text-right" title={z.countries.join(", ")}>
-                    {z.zoneCode}
-                    <span className="block font-normal">{z.countries.length > 3 ? `${z.countries.slice(0, 3).join(", ")}…` : z.countries.join(", ")}</span>
-                  </TH>
-                ))}
-              </TR>
-            </THead>
-            <TBody>
-              {weights.map((w) => (
-                <TR key={w}>
-                  <TD className="sticky left-0 bg-card font-medium tabular-nums">{formatKg(w)}</TD>
-                  {zones.map((z) => {
-                    const p = matrixAt.get(`${z.id}|${w}`);
-                    return (
-                      <TD key={z.id} className="text-right tabular-nums">
-                        {p ? formatMoney(p, currency) : <span className="text-muted-foreground">–</span>}
-                      </TD>
-                    );
-                  })}
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-          </div>
-        </>
-      )}
-
-      {ranges.length > 0 && (
-        <>
-          <h2 className="mb-2 font-semibold">Theo kg — đơn giá / kg ({currency})</h2>
-          <Table>
-            <THead>
-              <TR className="hover:bg-transparent">
-                <TH className="sticky left-0 bg-muted">Khoảng cân</TH>
-                {zones.map((z) => (
-                  <TH key={z.id} className="text-right">
-                    {z.zoneCode}
-                  </TH>
-                ))}
-              </TR>
-            </THead>
-            <TBody>
-              {ranges.map((r) => (
-                <TR key={`${r.weightMin}|${r.weightMax}`}>
-                  <TD className="sticky left-0 bg-card font-medium whitespace-nowrap">
-                    &gt; {formatKg(r.weightMin)} {r.weightMax ? `– ${formatKg(r.weightMax)}` : "trở lên"} kg
-                  </TD>
-                  {zones.map((z) => {
-                    const p = perKgAt.get(`${z.id}|${r.weightMin}|${r.weightMax ?? ""}`);
-                    return (
-                      <TD key={z.id} className="text-right tabular-nums">
-                        {p ? formatMoney(p, currency) : <span className="text-muted-foreground">–</span>}
-                      </TD>
-                    );
-                  })}
-                </TR>
-              ))}
-            </TBody>
-          </Table>
-        </>
-      )}
+      <PriceTables
+        versionId={v.id}
+        currency={currency}
+        mixedMode={v.pricingMode === "MA_TRAN+THEO_KG"}
+        zones={zones}
+        matrix={matrix}
+        perKg={perKg}
+        canEdit={can(user.role, "pricing.manage") && v.status !== "ARCHIVED"}
+        impact={impact}
+      />
     </>
   );
 }

@@ -16,6 +16,7 @@ export * as importParse from "../lib/orders/import-parse";
 export * as edit from "../lib/orders/edit";
 export * as excelEdit from "../lib/orders/excel-edit";
 export * as zip from "../lib/zip";
+export * as priceEdit from "../lib/pricing/price-edit";
 export * as orderTemplate from "../lib/orders/template";
 export * as orderExport from "../lib/orders/export-columns";
 export * as totals from "../lib/orders/totals";

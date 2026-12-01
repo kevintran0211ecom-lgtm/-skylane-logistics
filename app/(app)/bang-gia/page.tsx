@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Download, Upload } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
-import { NativeSelect } from "@/components/ui/form";
+import { Input, NativeSelect } from "@/components/ui/form";
 import { PageHeader } from "@/components/ui/misc";
 import { listRoutes } from "@/lib/catalog/queries";
 import { listVersions } from "@/lib/pricing/queries";
@@ -12,7 +12,8 @@ import { VersionsTable } from "./versions-table";
 export const metadata = { title: "Kho bảng giá — SkyLane" };
 const PAGE_SIZE = 50;
 
-type SP = { route?: string; kind?: string; status?: string; page?: string };
+type SP = { route?: string; kind?: string; status?: string; from?: string; to?: string; page?: string };
+const isDate = (s?: string) => (s && /^\d{4}-\d{2}-\d{2}$/.test(s) ? s : undefined);
 
 export default async function PricingPage({ searchParams }: { searchParams: Promise<SP> }) {
   const user = await requirePage("pricing.view");
@@ -20,8 +21,12 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
   const page = Math.max(1, Number(sp.page) || 1);
   const kind = sp.kind === "COST" || sp.kind === "SELL" ? sp.kind : undefined;
   const status = sp.status === "DRAFT" || sp.status === "ACTIVE" || sp.status === "ARCHIVED" ? sp.status : undefined;
+  // Lọc thời gian: phiên bản có hiệu lực giao với khoảng chọn (chọn 1 ngày = bảng giá áp dụng tại ngày đó)
+  let from = isDate(sp.from);
+  let to = isDate(sp.to);
+  if (from && to && from > to) [from, to] = [to, from];
   const [{ rows, total }, routes] = await Promise.all([
-    listVersions({ routeCode: sp.route || undefined, kind, status, page, pageSize: PAGE_SIZE }),
+    listVersions({ routeCode: sp.route || undefined, kind, status, from, to, page, pageSize: PAGE_SIZE }),
     listRoutes(),
   ]);
 
@@ -63,9 +68,20 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           <option value="DRAFT">Nháp</option>
           <option value="ARCHIVED">Lưu trữ</option>
         </NativeSelect>
+        <span className="flex items-center gap-1 text-sm text-muted-foreground" title="Bảng giá có hiệu lực trong khoảng này">
+          Hiệu lực
+          <Input type="date" name="from" defaultValue={from ?? ""} className="w-40" aria-label="Hiệu lực từ ngày" />
+          →
+          <Input type="date" name="to" defaultValue={to ?? ""} className="w-40" aria-label="Hiệu lực đến ngày" />
+        </span>
         <button type="submit" className={buttonVariants({ variant: "outline" })}>
           Lọc
         </button>
+        {(sp.route || kind || status || from || to) && (
+          <Link href="/bang-gia" className={buttonVariants({ variant: "ghost" })}>
+            ✕ Xóa lọc
+          </Link>
+        )}
       </form>
       <VersionsTable rows={rows} total={total} page={page} pageSize={PAGE_SIZE} />
     </>

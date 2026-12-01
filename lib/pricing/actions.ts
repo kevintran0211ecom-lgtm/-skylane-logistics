@@ -9,6 +9,7 @@ import { pricingVersions } from "@/drizzle/schema";
 import { commitImport, ImportError, previewImport, readImportForm } from "./import-service";
 import type { ImportCommitResult, ImportPreview } from "./import-types";
 import { guard } from "@/lib/auth/session";
+import { PriceEditError, updateVersionPrices } from "./price-edit-service";
 
 function toError(e: unknown): { ok: false; error: string } {
   if (e instanceof ImportError) return { ok: false, error: e.message };
@@ -63,4 +64,22 @@ export async function setVersionStatus(
   revalidatePath("/bang-gia");
   revalidatePath(`/bang-gia/${id}`);
   return { ok: true, message: status === "ACTIVE" ? "Đã kích hoạt phiên bản." : "Đã lưu trữ phiên bản." };
+}
+
+/** Sửa giá các ô của 1 phiên bản; tính lại đơn chưa khóa giá, đơn đã khóa giữ nguyên */
+export async function updateVersionPricesAction(versionId: number, values: Record<string, string>): Promise<ActionState> {
+  const g = await guard("pricing.manage");
+  if (!g.ok) return g;
+  try {
+    const { changes, report, locked } = await updateVersionPrices(versionId, values);
+    revalidatePath("/bang-gia");
+    revalidatePath(`/bang-gia/${versionId}`);
+    revalidatePath("/don-hang");
+    const parts = [`Đã cập nhật ${changes.length} ô giá`, `tính lại ${report.repriced.toLocaleString("vi-VN")} đơn chưa khóa giá`];
+    if (locked) parts.push(`${locked.toLocaleString("vi-VN")} đơn đã khóa giá giữ nguyên`);
+    if (report.failed.length) parts.push(`${report.failed.length} đơn không tra được giá (giữ tiền cũ)`);
+    return { ok: true, message: parts.join("; ") + "." };
+  } catch (e) {
+    return { ok: false, error: e instanceof PriceEditError ? e.message : dbErrorMessage(e, "Không lưu được giá.") };
+  }
 }
