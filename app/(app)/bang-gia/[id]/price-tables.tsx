@@ -56,6 +56,7 @@ export function PriceTables(props: {
     start(async () => {
       const changed = Object.fromEntries(plan.changes.map((c) => [c.key, values[c.key]]));
       const r = await updateVersionPricesAction(props.versionId, changed);
+      if (!r) return;
       if (!r.ok) return setMsg({ tone: "danger", text: r.error });
       setMsg({ tone: "success", text: r.message ?? "Đã lưu." });
       setEditing(false);
