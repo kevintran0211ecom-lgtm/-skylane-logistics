@@ -9,7 +9,7 @@
 import { ORDER_STATUSES, type OrderStatus } from "./status";
 
 export const ORDER_SORT_KEYS = [
-  "billCode", "trackingNumber", "customerCode", "customerName", "routeCode", "assignedRouteCode", "destinationIso2", "status", "pricingDate", "exportedAt",
+  "billCode", "trackingNumber", "customerCode", "customerName", "saleName", "routeCode", "assignedRouteCode", "destinationIso2", "status", "pricingDate", "exportedAt",
   "packageCount", "actualWeight", "volumetricWeight", "billedWeight", "shippedWeight", "sellAmount", "costAmount", "profit", "debtStatus", "createdAt", "receiverName", "goodsDescription",
 ] as const;
 export type OrderSortKey = (typeof ORDER_SORT_KEYS)[number];

@@ -91,6 +91,7 @@ export async function listOrders(f: OrderFilter) {
         billCode: orders.billCode,
         customerCode: orders.customerCode,
         customerName: customers.name,
+        saleName: SORT_COLUMN.saleName as SQL<string | null>,
         trackingNumber: orders.trackingNumber,
         routeCode: orders.routeCode,
         assignedRouteCode: orders.assignedRouteCode,

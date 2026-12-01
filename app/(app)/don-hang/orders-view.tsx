@@ -164,7 +164,7 @@ export function OrdersView(props: {
       { id: "tracking", header: "Tracking", meta: m({ sortKey: "trackingNumber" }), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap">{o.trackingNumber}</span> },
       { id: "customer", header: "Mã KH", meta: m({ sortKey: "customerCode" }), cell: ({ row: { original: o } }) => <span className="font-medium">{o.customerCode}</span> },
       { id: "customerName", header: "Tên khách hàng", meta: m({ sortKey: "customerName" }), cell: ({ row: { original: o } }) => <span className="block max-w-40 truncate" title={o.customerName}>{o.customerName}</span> },
-      { id: "saleName", header: "Sale", meta: m({}), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap">{o.saleName ?? <span className="text-muted-foreground">—</span>}</span> },
+      { id: "saleName", header: "Sale", meta: m({ sortKey: "saleName" }), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap">{o.saleName ?? <span className="text-muted-foreground">—</span>}</span> },
       {
         id: "route", header: "Tuyến vận chuyển",
         meta: m({ sortKey: "routeCode" }),
