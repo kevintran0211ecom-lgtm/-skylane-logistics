@@ -104,7 +104,7 @@ export async function updateVersionPrices(
       if (c.key.startsWith("m:")) await tx.update(pricingMatrixTiers).set({ price: String(c.to) }).where(eq(pricingMatrixTiers.id, id));
       else await tx.update(pricingPerKgTiers).set({ unitPrice: String(c.to) }).where(eq(pricingPerKgTiers.id, id));
     }
-    await tx.update(pricingVersions).set({ updatedAt: new Date() }).where(eq(pricingVersions.id, versionId));
+    await tx.update(pricingVersions).set({ updatedAt: sql`now()` }).where(eq(pricingVersions.id, versionId));
 
     // Tính lại đơn chưa khóa thuộc phiên bản; đơn đã khóa giữ nguyên
     const scope = { ...v, priceKind: v.priceKind as "COST" | "SELL" };
