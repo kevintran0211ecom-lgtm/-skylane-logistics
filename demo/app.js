@@ -3,7 +3,7 @@
 // Module thật của dự án (biên dịch từ lib/*.ts)
 // =============================================================================
 const E = __M.engine, IX = __M.importExcel, V = __M.versioning, IP = __M.importParse, SF = __M.statementFmt, RF = __M.receiptFmt, P = __M.permissions;
-const SL = __M.search, TT = __M.totals, ED = __M.edit, XL = __M.excelLayout, PT = __M.priceTemplate, OT = __M.orderTemplate, GT = __M.groupTable, RS = __M.repriceSummary, QI = __M.quoteInput, SQ = __M.sellQuote, OX = __M.orderExport, QR = __M.portalRules, XE = __M.excelEdit;
+const SL = __M.search, TT = __M.totals, ED = __M.edit, XL = __M.excelLayout, PT = __M.priceTemplate, OT = __M.orderTemplate, GT = __M.groupTable, RS = __M.repriceSummary, QI = __M.quoteInput, SQ = __M.sellQuote, OX = __M.orderExport, QR = __M.portalRules, XE = __M.excelEdit, ZP = __M.zip;
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -563,7 +563,7 @@ const ui = {
   orders: { q: "", status: "", cust: "", asg: "", iso2: "", page: 1, size: 300, sel: new Set(), df: "sent", from: "", to: "", sort: "", dir: "asc" },
   drafts: { status: "CHO_XAC_NHAN", q: "", cust: "", sel: new Set() },
   quote: { kh: "SKL116", to: "US", kg: "1,5", cbm: "", ncc: "", dv: "", date: today(), rows: [{ qty: "2", kg: "1,5", l: "30", w: "20", h: "15" }], ran: true },
-  ver: null, verKind: "", verRoute: "", st: null, stNew: null, rc: null, stq: { q: "", sort: "", dir: "asc", cust: "", df: "issued", from: "", to: "", debt: "" },
+  ver: null, verKind: "", verRoute: "", st: null, stNew: null, rc: null, stq: { q: "", sort: "", dir: "asc", cust: "", df: "issued", from: "", to: "", debt: "", sel: new Set() },
 };
 
 function toast(msg, tone = "ok") {
@@ -1851,8 +1851,8 @@ function vStatements() {
     <label class="f"><span>Công nợ</span><select class="inp osel ${f.debt && DEBT_TONE[f.debt] ? `tsel tn-${DEBT_TONE[f.debt]}` : f.debt === "OPEN" ? "tsel tn-warn" : f.debt === "CANCELLED" ? "tsel tn-bad" : ""}" data-c="stq-f" data-k="debt" style="width:165px"><option value="">Tất cả</option><option value="OPEN" ${f.debt === "OPEN" ? "selected" : ""}>● Còn nợ (chưa thu đủ)</option>${["xuất bảng kê", "Thanh toán 1 phần", "Đã thanh toán"].map((d) => `<option value="${d}" ${f.debt === d ? "selected" : ""}>● ${d === "xuất bảng kê" ? "Chưa thu (xuất bảng kê)" : d}</option>`).join("")}<option value="CANCELLED" ${f.debt === "CANCELLED" ? "selected" : ""}>● Đã hủy</option></select></label>
     ${f.q || f.cust || f.from || f.to || f.debt ? `<button class="btn g" data-a="st-qclear">✕ Xóa lọc</button>` : ""}</div>
   ${missing.length ? `<div class="card mb-3 p-3 text-sm" style="border-color:#d97706;color:#b45309">Không tìm thấy ${missing.length} mã: <span style="font-family:ui-monospace,monospace">${esc(missing.join(", "))}</span></div>` : ""}
-  <div class="card scroll"><table class="t"><thead><tr>${th("Mã bảng kê", "no")}${th("Tên bảng kê", "name")}${th("Khách hàng", "customer")}${th("Ngày tạo", "issued")}${th("Quá hạn", "overdue", 1)}${th("Số đơn", "n", 1)}${th("Tổng tiền", "total", 1)}${th("Đã thu", "paid", 1)}${th("Còn nợ", "bal", 1)}${th("Công nợ", "debt")}${th("Trạng thái", "status")}<th>Excel</th></tr></thead><tbody>
-  ${list.map((s) => `<tr class="cursor-pointer" data-a="st-open" data-id="${s.id}"><td style="color:var(--accent)"><b>${s.no}</b></td><td>${esc(s.name)}</td><td>${s.customer}</td><td class="num">${V.viDate(s.issuedAt.slice(0, 10))}</td>${overdueCell(s)}<td class="num">${s.items.length}</td><td class="num font-semibold">${money(s.total)}</td><td class="num muted">${money(s.paid)}</td><td class="num">${money(s.total - s.paid)}</td><td>${badge(s.debt, DEBT_TONE[s.debt])}</td><td>${s.status === "ACTIVE" ? badge("Đang hiệu lực", "ok") : badge("Đã hủy", "bad")}</td><td class="whitespace-nowrap"><button class="btn g sm" data-a="st-xlsx" data-id="${s.id}" title="Tải Excel (.xlsx)">⬇ .xlsx</button>${can("statements.manage") && s.status === "ACTIVE" ? `<button class="btn g sm" style="color:#dc2626" data-a="st-cancel" data-id="${s.id}" title="${s.paid > 0 ? "Đã có thu tiền — cần hủy phiếu thu trước" : "Hủy bảng kê"}">Hủy</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="12" class="py-6 text-center muted">${f.q ? "Không có bảng kê phù hợp." : "Chưa có bảng kê."}</td></tr>`}
+  ${stSelBar(list)}<div class="card scroll"><table class="t"><thead><tr><th style="width:34px"><input type="checkbox" data-c="st-selall" ${list.length && list.every((s) => f.sel.has(s.id)) ? "checked" : ""} aria-label="Chọn tất cả bảng kê đang hiện" title="Chọn tất cả bảng kê đang hiện"></th>${th("Mã bảng kê", "no")}${th("Tên bảng kê", "name")}${th("Khách hàng", "customer")}${th("Ngày tạo", "issued")}${th("Quá hạn", "overdue", 1)}${th("Số đơn", "n", 1)}${th("Tổng tiền", "total", 1)}${th("Đã thu", "paid", 1)}${th("Còn nợ", "bal", 1)}${th("Công nợ", "debt")}${th("Trạng thái", "status")}<th>Excel</th></tr></thead><tbody>
+  ${list.map((s) => `<tr class="cursor-pointer" data-a="st-open" data-id="${s.id}" style="${f.sel.has(s.id) ? "background:var(--soft)" : ""}"><td data-a="noop"><input type="checkbox" data-c="st-sel" value="${s.id}" ${f.sel.has(s.id) ? "checked" : ""} aria-label="Chọn ${s.no}"></td><td style="color:var(--accent)"><b>${s.no}</b></td><td>${esc(s.name)}</td><td>${s.customer}</td><td class="num">${V.viDate(s.issuedAt.slice(0, 10))}</td>${overdueCell(s)}<td class="num">${s.items.length}</td><td class="num font-semibold">${money(s.total)}</td><td class="num muted">${money(s.paid)}</td><td class="num">${money(s.total - s.paid)}</td><td>${badge(s.debt, DEBT_TONE[s.debt])}</td><td>${s.status === "ACTIVE" ? badge("Đang hiệu lực", "ok") : badge("Đã hủy", "bad")}</td><td class="whitespace-nowrap"><button class="btn g sm" data-a="st-xlsx" data-id="${s.id}" title="Tải Excel (.xlsx)">⬇ .xlsx</button>${can("statements.manage") && s.status === "ACTIVE" ? `<button class="btn g sm" style="color:#dc2626" data-a="st-cancel" data-id="${s.id}" title="${s.paid > 0 ? "Đã có thu tiền — cần hủy phiếu thu trước" : "Hủy bảng kê"}">Hủy</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="13" class="py-6 text-center muted">${f.q ? "Không có bảng kê phù hợp." : "Chưa có bảng kê."}</td></tr>`}
   </tbody></table></div>
   ${(() => { const act = list.filter((s) => s.status === "ACTIVE"), T = act.reduce((t, s) => t + s.total, 0), Pd = act.reduce((t, s) => t + s.paid, 0); return `<div class="mt-2 flex flex-wrap gap-x-5 gap-y-1 rounded-lg px-3 py-2 text-xs muted" style="background:var(--soft)"><b>${f.q || f.cust || f.from || f.to || f.debt ? "Tổng theo bộ lọc" : "Tổng tất cả"}:</b><span>Số bảng kê: <b style="color:var(--ink)">${list.length.toLocaleString("vi-VN")}</b>${list.length !== act.length ? ` (${list.length - act.length} đã hủy, không tính tiền)` : ""}</span><span>Tổng tiền: <b class="num" style="color:var(--ink)">${money(T)}</b></span><span>Đã thu: <b class="num" style="color:#047857">${money(Pd)}</b></span><span>Còn nợ: <b class="num" style="color:${T - Pd > 0 ? "#b45309" : "var(--ink)"}">${money(T - Pd)}</b></span></div>`; })()}`;
 }
@@ -1870,8 +1870,15 @@ async function saveBlob(blob, name) {
   return true;
 }
 /** Tải bảng kê .xlsx — cùng bố cục với web thật (lib/statements/excel-layout.ts): logo + QR MSB */
-async function downloadStatementXlsx(s) {
-  if (!window.ExcelJS) return toast("Chưa tải được thư viện Excel — kiểm tra kết nối mạng rồi thử lại.", "bad");
+/** Thanh chọn: số bảng kê đã chọn + Tải hàng loạt (.zip) */
+function stSelBar(list) {
+  const sel = ui.stq.sel, hidden = [...sel].filter((id) => !list.some((s) => s.id === id)).length;
+  return `<div class="mb-2 flex min-h-[32px] flex-wrap items-center gap-2 text-sm">${sel.size
+    ? `<span class="muted">Đã chọn <b style="color:var(--ink)">${sel.size}</b> bảng kê${hidden ? ` (${hidden} không nằm trong bộ lọc hiện tại)` : ""}</span><button class="btn g sm" data-a="st-selclear">Bỏ chọn</button><button class="btn sm" data-a="st-zip" title="1 file .zip gồm từng bảng kê .xlsx (đúng mẫu tải lẻ)">⬇ Tải ${sel.size} bảng kê (.zip)</button>`
+    : `<span class="text-xs muted">Tích chọn bảng kê để tải hàng loạt (.zip).</span>`}</div>`;
+}
+/** Workbook bảng kê đúng mẫu SkyLane — dùng cho tải lẻ & tải hàng loạt */
+async function statementXlsxBuffer(s) {
   const c = cust(s.customer);
   const images = { logo: { buffer: b64bytes(LOGO), extension: "png" } };
   if (s.status === "ACTIVE") {
@@ -1882,8 +1889,23 @@ async function downloadStatementXlsx(s) {
     statementNo: s.no, name: s.name, customerName: c.name, currency: "VND", totalAmount: s.total, status: s.status, cancelReason: s.cancelReason,
     items: s.items.map((i) => ({ lineNo: i.line, shippedDate: i.date, billCode: i.bill, trackingNumber: i.tracking || null, destinationIso2: i.iso2, receiverName: i.receiver || null, packageCount: i.pkgs, billedWeight: i.billed, routeCode: i.route, totalAmount: i.amount, note: i.note || null })),
   }, images);
-  const buf = await wb.xlsx.writeBuffer();
+  return new Uint8Array(await wb.xlsx.writeBuffer());
+}
+async function downloadStatementXlsx(s) {
+  if (!window.ExcelJS) return toast("Chưa tải được thư viện Excel — kiểm tra kết nối mạng rồi thử lại.", "bad");
+  const buf = await statementXlsxBuffer(s);
   if (await saveBlob(new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), `${s.name}.xlsx`)) toast(`Đã tải ${s.name}.xlsx`);
+}
+async function downloadStatementsZip() {
+  if (!window.ExcelJS) return toast("Chưa tải được thư viện Excel — kiểm tra kết nối mạng rồi thử lại.", "bad");
+  const list = S.statements.filter((s) => ui.stq.sel.has(s.id) && inScope(s.customer));
+  if (!list.length) return toast("Chưa chọn bảng kê nào.", "bad");
+  if (list.length > 200) return toast("Tối đa 200 bảng kê mỗi lần tải.", "bad");
+  const names = ZP.uniqueFileNames(list.map((s) => `${s.name}.xlsx`));
+  const files = [];
+  for (const [i, s] of list.entries()) files.push({ name: names[i], data: await statementXlsxBuffer(s) });
+  const name = `Bang-ke-${today()}-${files.length}.zip`;
+  if (await saveBlob(new Blob([ZP.createZip(files)], { type: "application/zip" }), name)) toast(`Đã tải ${name} (${files.length} bảng kê).`);
 }
 /** Đơn đủ điều kiện lên bảng kê; n.cust = "" → tất cả khách (trong phạm vi được xem) */
 const stnBase = (o, n) => (n.cust ? o.customer === n.cust : inScope(o.customer)) && o.debt === "Chưa thanh toán";
@@ -2490,6 +2512,9 @@ const A = {
   },
   "st-xlsx": (el, e) => { e.stopPropagation(); downloadStatementXlsx(S.statements.find((x) => x.id === Number(el.dataset.id))).catch((err) => toast("Không tạo được file Excel: " + err.message, "bad")); },
   "st-search": () => { ui.stq.q = $("#st-q").value.trim(); render(); },
+  noop: () => {},
+  "st-selclear": () => { ui.stq.sel.clear(); render(); },
+  "st-zip": () => downloadStatementsZip().catch((err) => toast("Không tạo được file .zip: " + err.message, "bad")),
   "st-qclear": () => { Object.assign(ui.stq, { q: "", cust: "", from: "", to: "", debt: "", df: "issued" }); render(); },
   "st-sort": (el, e) => { e.stopPropagation(); const f = ui.stq, k = el.dataset.k; if (f.sort !== k) Object.assign(f, { sort: k, dir: "asc" }); else if (f.dir === "asc") f.dir = "desc"; else f.sort = ""; render(); },
   "st-cancel": (el) => {
@@ -2744,6 +2769,8 @@ document.addEventListener("change", (e) => {
   else if (c === "stn-cust") { ui.stNew = { ...ui.stNew, cust: el.value, sel: new Set() }; if (ui.stNew.q) stnLookup(ui.stNew)?.ok.forEach((o) => ui.stNew.sel.add(o.id)); render(); }
   else if (c === "stn-from" || c === "stn-to") { ui.stNew[c.slice(4)] = el.value; render(); }
   else if (c === "stn-sel") { const id = Number(el.value); el.checked ? ui.stNew.sel.add(id) : ui.stNew.sel.delete(id); render(); }
+  else if (c === "st-sel") { const id = Number(el.value); el.checked ? ui.stq.sel.add(id) : ui.stq.sel.delete(id); render(); }
+  else if (c === "st-selall") { const vis = [...$$('[data-c="st-sel"]')].map((x) => Number(x.value)); for (const id of vis) el.checked ? ui.stq.sel.add(id) : ui.stq.sel.delete(id); render(); }
   else if (c === "stn-all") { const n = ui.stNew, lk = stnLookup(n), ok = lk ? new Set(lk.ok.map((o) => o.id)) : null; const ids = S.orders.filter((o) => stnBase(o, n) && (ok ? ok.has(o.id) : (!n.from || pd(o) >= n.from) && (!n.to || pd(o) <= n.to))).map((o) => o.id); ids.forEach((id) => (el.checked ? n.sel.add(id) : n.sel.delete(id))); render(); }
   else if (c === "rc-cust") { ui.rc = { cust: el.value, amount: "", alloc: {}, manual: false, proofs: [], done: null, tab: ui.rc?.tab || "form", lf: ui.rc?.lf || { q: "", from: "", to: "", status: "ACTIVE" } }; render(); }
   else if (c === "rl-from" || c === "rl-to" || c === "rl-status") { ui.rc.lf[c.slice(3)] = el.value; render(); }
