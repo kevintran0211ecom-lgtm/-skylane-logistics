@@ -10,6 +10,7 @@ import { OrdersView } from "./orders-view";
 import { requirePage } from "@/lib/auth/session";
 import { BULK_FIELDS_BY_ROLE, can } from "@/lib/auth/permissions";
 import { getRouteLabelRecord } from "@/lib/catalog/route-alias-server";
+import { listSaleUsers } from "@/lib/catalog/queries";
 
 export const metadata = { title: "Quản lý vận đơn — SkyLane" };
 
@@ -21,7 +22,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   const PAGE_SIZE = parsePageSize(sp.size, 300); // mặc định 300 dòng như bản chạy thử
   const mode = searchMode(filter.q);
   const editFields = [...ORDER_EDIT_FIELDS_BY_ROLE[user.role]];
-  const [{ rows, total, totals, counts }, routes, pendingDrafts, customers, found, iso2s, routeLabels] = await Promise.all([
+  const [{ rows, total, totals, counts }, routes, pendingDrafts, customers, found, iso2s, routeLabels, sales] = await Promise.all([
     listOrders({ ...filter, page, pageSize: PAGE_SIZE, saleUserId: user.saleScope }),
     listActiveRoutes(),
     can(user.role, "drafts.view") ? countPendingDrafts() : 0,
@@ -30,6 +31,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
     mode.kind === "codes" ? listOrderCodes({ q: filter.q, saleUserId: user.saleScope }, mode.codes.length * 2) : null,
     listOrderIso2(user.saleScope),
     getRouteLabelRecord(), // tên tuyến khách thấy (đặt ở Tuyến vận chuyển / Kho bảng giá)
+    user.saleScope ? Promise.resolve([]) : listSaleUsers(), // Sale chỉ thấy khách của mình → không cần lọc Sale
   ]);
   const quick = {
     customers: customers.map((c): [string, string] => [c.code, `${c.code} — ${c.name}`]),
@@ -38,6 +40,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       return [code, r ? `${code} · ${r.name} · ${r.serviceType}` : code];
     }),
     iso2: iso2s.map((c): [string, string] => [c, ISO2_NAME[c] ? `${c} — ${ISO2_NAME[c]}` : c]),
+    sales: sales.map((u): [string, string] => [u.id, u.fullName]),
   };
   const notFound = mode.kind === "codes" && found ? missingCodes(mode.codes, found.flatMap((f) => [f.billCode, f.trackingNumber])) : [];
 

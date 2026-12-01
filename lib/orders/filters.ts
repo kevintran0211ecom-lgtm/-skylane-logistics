@@ -35,6 +35,8 @@ export interface OrderListFilter {
   asg?: string;
   /** Lọc nhanh: mã nước điểm đến (ISO2) */
   iso2?: string;
+  /** Lọc nhanh: Sale phụ trách khách (id người dùng) */
+  sale?: string;
 }
 
 /** Mã lọc: TRIM + chữ hoa, rỗng → undefined */
@@ -64,6 +66,7 @@ export function parseOrderFilter(sp: Record<string, string | string[] | undefine
     cust: code(one("cust"), 50),
     asg: code(one("asg"), 50),
     iso2: code(one("iso2"), 2),
+    sale: /^[0-9a-f-]{36}$/i.test(one("sale") ?? "") ? one("sale")!.toLowerCase() : undefined,
   };
 }
 

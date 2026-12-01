@@ -13,6 +13,8 @@ export interface ExportOrder {
   trackingNumber: string | null;
   customerCode: string;
   customerName: string;
+  /** Sale phụ trách khách (chỉ file nội bộ) */
+  saleName?: string | null;
   routeCode: string;
   assignedRouteCode: string;
   supplierCode: string | null; // NCC của tuyến chỉ định
@@ -80,6 +82,7 @@ export const EXPORT_COLUMNS: ExportColumn[] = [
   col("deliveredAt", "Thời gian giao hàng", "datetime"),
   col("customerCode", "Mã khách hàng", "text", { width: 12 }),
   col("customerName", "Tên khách hàng", "text", { width: 22 }),
+  col("saleName", "Sale", "text", { width: 18 }),
   col("billCode", "Mã vận đơn", "text", { width: 16 }),
   col("trackingNumber", "Mã tracking", "text", { width: 20 }),
   col("routeCode", "Tuyến vận chuyển", "text", { width: 16 }),
@@ -121,7 +124,7 @@ const BY_KEY = new Map(EXPORT_COLUMNS.map((c) => [c.key, c]));
 
 /** Cột đang hiển thị trên bảng Vận đơn (cùng thứ tự). */
 export const VISIBLE_COLUMNS = [
-  "billCode", "trackingNumber", "customerCode", "customerName", "routeCode", "assignedRouteCode", "destinationIso2", "status",
+  "billCode", "trackingNumber", "customerCode", "customerName", "saleName", "routeCode", "assignedRouteCode", "destinationIso2", "status",
   "pricingDate", "exportedAt", "packageCount", "actualWeight", "volumetricWeight", "billedWeight", "shippedWeight",
   "sellAmount", "costAmount", "profit", "debtStatus",
 ];

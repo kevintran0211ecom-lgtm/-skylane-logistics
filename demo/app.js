@@ -535,6 +535,8 @@ save();
 const me = () => S.users.find((u) => u.id === S.me) || { id: S.me, name: "Khách hàng", role: "PORTAL" };
 const can = (p) => P.can(me().role, p);
 const cust = (c) => custOf(S, c);
+/** Tên Sale phụ trách khách */
+const saleOf = (code) => S.users.find((u) => u.id === cust(code)?.saleId)?.name || "";
 const inScope = (code) => me().role !== "SALE" || cust(code)?.saleId === me().id;
 const scopedCustomers = () => S.customers.filter((c) => inScope(c.code));
 
@@ -945,7 +947,7 @@ const dayVi = (iso) => (iso ? new Intl.DateTimeFormat("en-CA", { timeZone: "Asia
 const DATE_FIELDS = { sent: "Ngày gửi hàng", exported: "Thời gian xuất hàng", created: "Ngày tạo đơn" };
 // Sắp xếp cột: khóa → giá trị so sánh
 const O_SORT = {
-  bill: (o) => o.bill, tracking: (o) => o.tracking, customer: (o) => o.customer, cname: (o) => cust(o.customer)?.name || "", route: (o) => o.route, assigned: (o) => o.assigned || o.route, iso2: (o) => o.iso2,
+  bill: (o) => o.bill, tracking: (o) => o.tracking, customer: (o) => o.customer, cname: (o) => cust(o.customer)?.name || "", sale: (o) => saleOf(o.customer), route: (o) => o.route, assigned: (o) => o.assigned || o.route, iso2: (o) => o.iso2,
   status: (o) => STATUSES.indexOf(o.status), receiver: (o) => fold(o.receiver), goods: (o) => fold(o.goodsVi || o.goodsEn), sent: (o) => pd(o), exported: (o) => o.exportedAt || "", pkgs: (o) => o.packages.length, actual: (o) => Number(o.actual),
   vol: (o) => Number(o.vol), billed: (o) => Number(o.billed), shipped: (o) => Number(o.shipped), sell: (o) => Number(o.sell), cost: (o) => Number(o.cost),
   profit: (o) => o.sell - o.cost, debt: (o) => o.debt,
@@ -957,7 +959,7 @@ function visibleOrders() {
   const dateOf = (o) => (f.df === "exported" ? dayVi(o.exportedAt) : f.df === "created" ? dayVi(o.createdAt) : pd(o));
   const list = S.orders
     .filter((o) => inScope(o.customer))
-    .filter((o) => (!f.cust || o.customer === f.cust) && (!f.asg || (o.assigned || o.route) === f.asg) && (!f.iso2 || o.iso2 === f.iso2))
+    .filter((o) => (!f.cust || o.customer === f.cust) && (!f.asg || (o.assigned || o.route) === f.asg) && (!f.iso2 || o.iso2 === f.iso2) && (!f.sale || cust(o.customer)?.saleId === f.sale))
     .filter((o) => (codes ? codes.has(o.bill) || codes.has(String(o.tracking || "").toUpperCase()) : !term || [o.bill, o.tracking, o.customer, cust(o.customer)?.name].some((x) => String(x || "").toLowerCase().includes(term))))
     .filter((o) => { if (!f.from && !f.to) return true; const d = dateOf(o); return !!d && (!f.from || d >= f.from) && (!f.to || d <= f.to); });
   const key = O_SORT[f.sort];
@@ -993,7 +995,8 @@ function vOrders() {
   const m = SL.searchMode(f.q);
   const missing = m.kind === "codes" ? SL.missingCodes(m.codes, S.orders.filter((o) => inScope(o.customer)).flatMap((o) => [o.bill, o.tracking])) : [];
   const picked = S.orders.filter((o) => f.sel.has(o.id));
-  const filtered = !!(f.q || f.from || f.to || f.status || f.cust || f.asg || f.iso2);
+  const filtered = !!(f.q || f.from || f.to || f.status || f.cust || f.asg || f.iso2 || f.sale);
+  const saleOpts = me().role === "SALE" ? [] : S.users.filter((u) => u.role === "SALE").map((u) => [u.id, u.name]);
   const scoped = S.orders.filter((o) => inScope(o.customer));
   const custOpts = S.customers.filter((c) => inScope(c.code)).map((c) => [c.code, `${c.code} — ${c.name}`]);
   const asgOpts = [...new Set([...S.routes.map((r) => r.code), ...scoped.map((o) => o.assigned || o.route)])].sort().map((r) => { const x = S.routes.find((y) => y.code === r); return [r, x ? `${r} · ${x.supplier} · ${x.service}` : r]; });
@@ -1005,25 +1008,25 @@ function vOrders() {
     <textarea class="inp" id="o-q" rows="${Math.min(6, Math.max(1, f.q.split("\n").length))}" title="Mã vận đơn / tracking / khách hàng — dán nhiều mã, mỗi dòng 1 mã (Ctrl+Enter để tìm)" style="width:220px;height:auto;min-height:32px;padding:6px 8px;font-family:ui-monospace,monospace;font-size:12px;resize:vertical;line-height:1.35" placeholder="Mã vận đơn / tracking / KH">${esc(f.q)}</textarea>
     <select class="inp osel" id="o-df" style="width:140px" title="Tra cứu thời gian theo">${Object.entries(DATE_FIELDS).map(([k, v]) => `<option value="${k}" ${f.df === k ? "selected" : ""}>${v}</option>`).join("")}</select><input class="inp osel" type="date" id="o-from" value="${f.from}" style="width:128px" aria-label="Từ ngày" title="Từ ngày"><input class="inp osel" type="date" id="o-to" value="${f.to}" style="width:128px" aria-label="Đến ngày" title="Đến ngày">
     <button class="btn o sm" style="height:32px" data-a="o-search">🔍 Tìm</button>
-    ${combo("o-cust", "Khách hàng", custOpts, f.cust, 190, qset("cust"))}${combo("o-asg", "Tuyến chỉ định", asgOpts, f.asg, 175, qset("asg"))}${combo("o-iso2", "Điểm đến", isoOpts, f.iso2, 135, qset("iso2"))}
+    ${combo("o-cust", "Khách hàng", custOpts, f.cust, 190, qset("cust"))}${combo("o-asg", "Tuyến chỉ định", asgOpts, f.asg, 175, qset("asg"))}${combo("o-iso2", "Điểm đến", isoOpts, f.iso2, 135, qset("iso2"))}${saleOpts.length ? combo("o-sale", "Sale", saleOpts, f.sale, 150, qset("sale")) : ""}
     ${filtered ? `<button class="btn g sm" style="height:32px" data-a="o-clear">✕ Xóa lọc</button>` : ""}
   </div>
   ${missing.length ? `<div class="card mb-2 px-3 py-2 text-sm" style="border-color:#d97706;color:#b45309">Không tìm thấy ${missing.length} mã: <span style="font-family:ui-monospace,monospace">${esc(missing.join(", "))}</span></div>` : ""}
   <div class="card scroll otbl" id="o-tbl"><table class="t dense"><thead><tr>
     <th class="fz fzc" data-col="bill"><input type="checkbox" data-c="sel-page" ${allOnPage ? "checked" : ""} aria-label="Chọn cả trang"></th>
-    ${th("Mã vận đơn", "bill", 0, "fz fzl fz2")}${th("Tracking", "tracking")}${th("Mã KH", "customer")}${th("Tên khách hàng", "cname")}${th("Tuyến vận chuyển", "route")}${th("Tuyến chỉ định", "assigned")}${th("Đến", "iso2")}${th("Trạng thái", "status")}${th("Người nhận", "receiver")}${th("Tên hàng", "goods")}${th("Ngày gửi", "sent")}${th("Thời gian xuất hàng", "exported")}${th("Kiện", "pkgs", 1)}${th("Cân thực", "actual", 1)}${th("Quy đổi", "vol", 1)}${th("Tính phí", "billed", 1)}${th("Xuất hàng", "shipped", 1)}
+    ${th("Mã vận đơn", "bill", 0, "fz fzl fz2")}${th("Tracking", "tracking")}${th("Mã KH", "customer")}${th("Tên khách hàng", "cname")}${th("Sale", "sale")}${th("Tuyến vận chuyển", "route")}${th("Tuyến chỉ định", "assigned")}${th("Đến", "iso2")}${th("Trạng thái", "status")}${th("Người nhận", "receiver")}${th("Tên hàng", "goods")}${th("Ngày gửi", "sent")}${th("Thời gian xuất hàng", "exported")}${th("Kiện", "pkgs", 1)}${th("Cân thực", "actual", 1)}${th("Quy đổi", "vol", 1)}${th("Tính phí", "billed", 1)}${th("Xuất hàng", "shipped", 1)}
     ${money_ ? th("Giá bán", "sell", 1) + th("Giá gốc", "cost", 1) + th("Lợi nhuận", "profit", 1) : ""}${th("Công nợ", "debt")}${editPk ? "<th></th>" : ""}
   </tr></thead><tbody>${page.map((o) => `<tr data-oid="${o.id}" class="${f.sel.has(o.id) ? "sel" : ""}" style="${f.sel.has(o.id) ? "background:var(--soft)" : ""}">
     <td class="fz fzc"><input type="checkbox" data-c="sel" value="${o.id}" ${f.sel.has(o.id) ? "checked" : ""} aria-label="Chọn ${esc(o.bill)}"></td>
     <td class="fz fzl fz2 whitespace-nowrap" style="min-width:130px"><button class="font-semibold" style="color:var(--accent)" data-a="od-open" data-id="${o.id}" title="Xem & sửa chi tiết">${esc(o.bill)}</button> ${o.locked ? '<span title="Đã khóa giá">🔒</span>' : ""} ${o.warn ? `<span title="${esc(o.warn)}" style="color:#d97706">⚠</span>` : ""}</td>
-    <td class="whitespace-nowrap">${esc(o.tracking)}</td><td><b>${o.customer}</b></td><td style="max-width:160px" class="truncate" title="${esc(cust(o.customer)?.name)}">${esc(cust(o.customer)?.name)}</td>
+    <td class="whitespace-nowrap">${esc(o.tracking)}</td><td><b>${o.customer}</b></td><td style="max-width:160px" class="truncate" title="${esc(cust(o.customer)?.name)}">${esc(cust(o.customer)?.name)}</td><td class="whitespace-nowrap">${esc(saleOf(o.customer)) || '<span class="muted">—</span>'}</td>
     ${ordRouteCells(o)}
     <td>${o.iso2}</td><td>${badge(o.status, STATUS_TONE[o.status])}</td><td class="truncate" style="max-width:150px" title="${esc(o.receiver)}">${esc(o.receiver) || '<span class="muted">–</span>'}</td><td class="truncate" style="max-width:150px" title="${esc([o.goodsVi, o.goodsEn].filter(Boolean).join(" / "))}">${esc(o.goodsVi || o.goodsEn) || '<span class="muted">–</span>'}</td><td class="num">${V.viDate(pd(o))}</td><td class="num">${dtVi(o.exportedAt) || "–"}</td><td class="num">${o.packages.length}</td>
     <td>${ov(o, "actual_weight", o.actual)}</td><td>${ov(o, "volumetric_weight", o.vol)}</td><td class="font-semibold">${ov(o, "billed_weight", o.billed)}</td><td>${ov(o, "shipped_weight", o.shipped)}</td>
     ${money_ ? `<td>${ov(o, "sell_amount", o.sell)}</td><td class="muted">${ov(o, "cost_amount", o.cost)}</td><td class="num font-semibold" style="color:${o.sell - o.cost < 0 ? "#dc2626" : "#047857"}">${money(o.sell - o.cost)}</td>` : ""}
     <td>${badge(o.debt, DEBT_TONE[o.debt])}</td>
     ${editPk ? `<td><button class="btn g sm" data-a="pk-open" data-id="${o.id}" ${o.locked && !editLocked ? 'disabled title="Đơn đã khóa giá — cần Admin/Kế toán"' : 'title="Sửa nhanh kiện / kích thước / cân"'}>Kiện</button></td>` : ""}
-  </tr>`).join("") || `<tr><td colspan="25" class="py-8 text-center muted">Không có vận đơn phù hợp.</td></tr>`}</tbody></table></div>
+  </tr>`).join("") || `<tr><td colspan="26" class="py-8 text-center muted">Không có vận đơn phù hợp.</td></tr>`}</tbody></table></div>
   <div class="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg px-3 py-1.5 text-xs muted" style="background:var(--soft)" id="o-tot"><div class="grid gap-0.5">${picked.length ? totalsLine("Đã chọn", totalsOf(picked)) : ""}${totalsLine(filtered ? "Tổng theo bộ lọc" : "Tổng tất cả", totalsOf(rows), true)}</div>${oPager(f, pages, rows.length)}</div>
   <p class="mt-1 text-[11px] muted">⚠ = chưa tra được giá · * = ghi đè thủ công · 🔒 = đã khóa giá · chuột phải vào dòng để sao chép nhanh</p>`;
 }
@@ -1038,7 +1041,7 @@ const toExportOrder = (o) => {
   const n = (v) => (v === undefined || v === null || v === "" ? "0" : String(v));
   const dim = (v) => String(Number(IX.parseNumberCell(String(v ?? ""), "weight") || 0));
   return {
-    billCode: o.bill, trackingNumber: o.tracking || null, customerCode: o.customer, customerName: c?.name || "", routeCode: custRoute(o.route), assignedRouteCode: o.assigned || o.route,
+    billCode: o.bill, trackingNumber: o.tracking || null, customerCode: o.customer, customerName: c?.name || "", saleName: saleOf(o.customer), routeCode: custRoute(o.route), assignedRouteCode: o.assigned || o.route,
     supplierCode: r?.supplier || null, serviceType: r?.service || null, destinationIso2: o.iso2, status: o.status, debtStatus: o.debt, pricingDate: pd(o),
     createdAt: o.createdAt || null, receivedAt: null, exportedAt: o.exportedAt || null, deliveredAt: null, packageCount: o.packages.length,
     dimensions: o.packages.filter((p) => Number(dim(p.l)) || Number(dim(p.w)) || Number(dim(p.h))).map((p) => `${dim(p.l)}x${dim(p.w)}x${dim(p.h)}`).join("; "),
@@ -1136,7 +1139,7 @@ const closeCopyMenu = () => $("#ctx")?.remove();
 // 1) Sao chép <cột đang trỏ> dòng này · 2) Sao chép <cột đang trỏ> các dòng đã chọn · 3) Mã đơn + tracking các dòng đã chọn
 // =============================================================================
 const ORDER_COLS = {
-  bill: ["Mã vận đơn", (o) => o.bill], tracking: ["Tracking", (o) => o.tracking], customer: ["Mã KH", (o) => o.customer], cname: ["Tên khách hàng", (o) => cust(o.customer)?.name],
+  bill: ["Mã vận đơn", (o) => o.bill], tracking: ["Tracking", (o) => o.tracking], customer: ["Mã KH", (o) => o.customer], cname: ["Tên khách hàng", (o) => cust(o.customer)?.name], sale: ["Sale", (o) => saleOf(o.customer)],
   route: ["Tuyến", (o) => custRoute(o.route)], assigned: ["Tuyến chỉ định", (o) => o.assigned || o.route], iso2: ["Điểm đến", (o) => o.iso2], status: ["Trạng thái", (o) => o.status],
   receiver: ["Người nhận", (o) => o.receiver], goods: ["Tên hàng", (o) => o.goodsVi || o.goodsEn], sent: ["Ngày gửi", (o) => V.viDate(pd(o))], exported: ["Thời gian xuất hàng", (o) => dtVi(o.exportedAt)],
   pkgs: ["Số kiện", (o) => o.packages.length], actual: ["Cân thực", (o) => kg(o.actual)], vol: ["Cân quy đổi", (o) => kg(o.vol)], billed: ["Cân tính phí", (o) => kg(o.billed)], shipped: ["Cân xuất hàng", (o) => kg(o.shipped)],
@@ -2356,7 +2359,7 @@ const A = {
     Object.assign(f, { q: $("#o-q").value.trim(), df: $("#o-df").value, from: from && to && from > to ? to : from, to: from && to && from > to ? from : to, page: 1 });
     render();
   },
-  "o-clear": () => { Object.assign(ui.orders, { q: "", from: "", to: "", df: "sent", status: "", cust: "", asg: "", iso2: "", page: 1 }); render(); },
+  "o-clear": () => { Object.assign(ui.orders, { q: "", from: "", to: "", df: "sent", status: "", cust: "", asg: "", iso2: "", sale: "", page: 1 }); render(); },
   "o-sort": (el) => {
     const f = ui.orders, k = el.dataset.k;
     if (f.sort !== k) Object.assign(f, { sort: k, dir: "asc" }); else if (f.dir === "asc") f.dir = "desc"; else f.sort = "";

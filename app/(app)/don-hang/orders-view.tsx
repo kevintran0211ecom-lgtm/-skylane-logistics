@@ -61,7 +61,7 @@ export function OrdersView(props: {
   routeLabels: Record<string, string>;
   customers: CustomerOption[];
   /** Gợi ý lọc nhanh: khách hàng (phạm vi được xem), tuyến chỉ định, điểm đến */
-  quick: { customers: [string, string][]; routes: [string, string][]; iso2: [string, string][] };
+  quick: { customers: [string, string][]; routes: [string, string][]; iso2: [string, string][]; sales: [string, string][] };
   perms: { showMoney: boolean; drafts: boolean; bulkFields: BulkField[]; editPackages: boolean; editLocked: boolean; editFields: OrderEditField[] };
   pendingDrafts: number;
 }) {
@@ -93,7 +93,7 @@ export function OrdersView(props: {
 
   const href = (patch: Partial<Record<string, string | undefined>>) => {
     const q = new URLSearchParams();
-    const cur: Record<string, string | undefined> = { q: filter.q || undefined, status: filter.status, df: filter.dateField !== "sent" ? filter.dateField : undefined, from: filter.from, to: filter.to, sort: filter.sort, dir: filter.sort ? filter.dir : undefined, cust: filter.cust, asg: filter.asg, iso2: filter.iso2, size: props.pageSize !== 300 ? String(props.pageSize) : undefined };
+    const cur: Record<string, string | undefined> = { q: filter.q || undefined, status: filter.status, df: filter.dateField !== "sent" ? filter.dateField : undefined, from: filter.from, to: filter.to, sort: filter.sort, dir: filter.sort ? filter.dir : undefined, cust: filter.cust, asg: filter.asg, iso2: filter.iso2, sale: filter.sale, size: props.pageSize !== 300 ? String(props.pageSize) : undefined };
     for (const [k, v] of Object.entries({ ...cur, ...patch })) if (v) q.set(k, v);
     return `${pathname}${q.size ? `?${q}` : ""}`;
   };
@@ -119,6 +119,7 @@ export function OrdersView(props: {
       tracking: { label: "Tracking", get: (o) => o.trackingNumber },
       customer: { label: "Mã KH", get: (o) => o.customerCode },
       customerName: { label: "Tên khách hàng", get: (o) => o.customerName },
+      saleName: { label: "Sale", get: (o) => o.saleName ?? "" },
       route: { label: "Tuyến", get: (o) => routeLabels[o.routeCode] ?? o.routeCode },
       iso2: { label: "Điểm đến", get: (o) => o.destinationIso2 },
       status: { label: "Trạng thái", get: (o) => o.status },
@@ -163,6 +164,7 @@ export function OrdersView(props: {
       { id: "tracking", header: "Tracking", meta: m({ sortKey: "trackingNumber" }), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap">{o.trackingNumber}</span> },
       { id: "customer", header: "Mã KH", meta: m({ sortKey: "customerCode" }), cell: ({ row: { original: o } }) => <span className="font-medium">{o.customerCode}</span> },
       { id: "customerName", header: "Tên khách hàng", meta: m({ sortKey: "customerName" }), cell: ({ row: { original: o } }) => <span className="block max-w-40 truncate" title={o.customerName}>{o.customerName}</span> },
+      { id: "saleName", header: "Sale", meta: m({}), cell: ({ row: { original: o } }) => <span className="whitespace-nowrap">{o.saleName ?? <span className="text-muted-foreground">—</span>}</span> },
       {
         id: "route", header: "Tuyến vận chuyển",
         meta: m({ sortKey: "routeCode" }),
@@ -277,7 +279,7 @@ export function OrdersView(props: {
   }, [perms, routeLabels]);
 
   const selTotals = sumOrders(pickedRows);
-  const filtered = !!(filter.q || filter.from || filter.to || filter.status || filter.cust || filter.asg || filter.iso2);
+  const filtered = !!(filter.q || filter.from || filter.to || filter.status || filter.cust || filter.asg || filter.iso2 || filter.sale);
 
   return (
     <>
@@ -341,8 +343,11 @@ export function OrdersView(props: {
         <ComboFilter key={`c-${filter.cust ?? ""}`} label="Khách hàng" value={filter.cust} options={props.quick.customers} width={200} onChange={(v) => router.push(href({ cust: v }))} />
         <ComboFilter key={`a-${filter.asg ?? ""}`} label="Tuyến chỉ định" value={filter.asg} options={props.quick.routes} width={180} onChange={(v) => router.push(href({ asg: v }))} />
         <ComboFilter key={`i-${filter.iso2 ?? ""}`} label="Điểm đến" value={filter.iso2} options={props.quick.iso2} width={130} onChange={(v) => router.push(href({ iso2: v }))} />
+        {props.quick.sales.length > 0 && (
+          <ComboFilter key={`s-${filter.sale ?? ""}`} label="Sale" value={filter.sale} options={props.quick.sales} width={160} onChange={(v) => router.push(href({ sale: v }))} />
+        )}
         {filtered && (
-          <Link href={href({ q: undefined, from: undefined, to: undefined, df: undefined, status: undefined, cust: undefined, asg: undefined, iso2: undefined })} className={buttonVariants({ variant: "ghost" })}>
+          <Link href={href({ q: undefined, from: undefined, to: undefined, df: undefined, status: undefined, cust: undefined, asg: undefined, iso2: undefined, sale: undefined })} className={buttonVariants({ variant: "ghost" })}>
             <X /> Xóa lọc
           </Link>
         )}

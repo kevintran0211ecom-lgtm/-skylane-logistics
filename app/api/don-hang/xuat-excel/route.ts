@@ -29,7 +29,7 @@ export async function POST(req: Request) {
   const ids = get("ids")
     ? get("ids")!.split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, MAX_ROWS)
     : null;
-  const filter = parseOrderFilter({ q: get("q"), status: get("status"), df: get("df"), from: get("from"), to: get("to"), sort: get("sort"), dir: get("dir"), cust: get("cust"), asg: get("asg"), iso2: get("iso2") });
+  const filter = parseOrderFilter({ q: get("q"), status: get("status"), df: get("df"), from: get("from"), to: get("to"), sort: get("sort"), dir: get("dir"), cust: get("cust"), asg: get("asg"), iso2: get("iso2"), sale: get("sale") });
 
   const rows = await listOrdersForExport({ ...(ids ? { dir: filter.dir, sort: filter.sort } : filter), saleUserId: user.saleScope }, ids, MAX_ROWS);
   const wb = new ExcelJS.Workbook();

@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, ilike, inArray, lt, lte, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { customers, orderPackages, orders, pricingVersions, routes } from "@/drizzle/schema";
+import { customers, orderPackages, orders, pricingVersions, routes, appUsers } from "@/drizzle/schema";
 import { searchMode } from "@/lib/search";
 import { dayRangeIso, type OrderListFilter, type OrderSortKey } from "./filters";
 import type { OrderStatus } from "./schemas";
@@ -39,6 +39,8 @@ const SORT_COLUMN: Record<OrderSortKey, AnyColumn | SQL> = {
   trackingNumber: orders.trackingNumber,
   customerCode: orders.customerCode,
   customerName: customers.name,
+  /** Sale phụ trách khách */
+  saleName: sql<string | null>`(select ${appUsers.fullName} from ${appUsers} where ${appUsers.id} = ${customers.saleUserId})`,
   routeCode: orders.routeCode,
   assignedRouteCode: sql`coalesce(${orders.assignedRouteCode}, ${orders.routeCode})`,
   destinationIso2: orders.destinationIso2,
@@ -72,6 +74,7 @@ function whereOf(f: OrderFilter) {
     f.asg ? eq(orders.assignedRouteCode, f.asg) : undefined,
     f.route ? eq(orders.routeCode, f.route) : undefined,
     f.iso2 ? eq(orders.destinationIso2, f.iso2) : undefined,
+    f.sale ? eq(customers.saleUserId, f.sale) : undefined,
   );
   const base = and(searchWhere(f.q), dateWhere(f), scope, quick); // dùng cho số đếm các tab trạng thái
   return { base, where: and(base, f.status ? eq(orders.status, f.status) : undefined) };
@@ -272,6 +275,7 @@ export async function listOrdersForExport(f: Omit<OrderFilter, "page" | "pageSiz
       trackingNumber: orders.trackingNumber,
       customerCode: orders.customerCode,
       customerName: customers.name,
+      saleName: sql<string | null>`(select ${appUsers.fullName} from ${appUsers} where ${appUsers.id} = ${customers.saleUserId})`,
       routeCode: orders.routeCode,
       assignedRouteCode: orders.assignedRouteCode,
       supplierCode: routes.supplierCode,
