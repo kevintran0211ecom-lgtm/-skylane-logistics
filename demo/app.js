@@ -1696,15 +1696,16 @@ function quoteFormHtml(withCustomer, portal = false) {
   const q = ui.quote, multi = q.rows.some(qpFilled), t = qpTotals();
   const sups = [...new Set(S.routes.map((r) => r.supplier).filter(Boolean))].sort();
   const inp = (k, label, ph, extra = "") => `<label class="f"><span>${label}</span><input class="inp" data-q="${k}" value="${esc(q[k])}" placeholder="${ph}" ${extra}></label>`;
-  const ro = (label, v, title) => `<label class="f"><span>${label}</span><input class="inp" value="${esc(v)}" readonly style="background:var(--soft)" title="${title}"></label>`;
+  // Đang có danh sách kiện: ô hiện tổng của các kiện nhưng vẫn gõ được — gõ tay sẽ bỏ danh sách kiện để tra theo số nhập
+  const ro = (k, label, v, title) => `<label class="f"><span>${label}</span><input class="inp" data-q="${k}" data-qsum="1" value="${esc(v)}" style="background:var(--soft)" title="${title} — gõ để nhập tay (bỏ danh sách kiện)"></label>`;
   const sel = (k, label, opts) => `<label class="f"><span>${label}</span><select class="inp" data-q="${k}"><option value="">Tất cả</option>${opts.map((o) => `<option ${o === q[k] ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
   const custs = S.customers.filter((c) => inScope(c.code) && isOn(c)), ncc = !portal && seeCost();
   const cols = (withCustomer ? ["210px", "100px", "120px", "120px", "auto", ncc && "140px", "100px", !portal && "150px", "auto"] : ["100px", "130px", "130px", "auto", ncc && "150px", "110px", !portal && "150px", "auto"]).filter(Boolean).join("_");
   return `<div class="card mb-4 grid items-end gap-3 p-4 sm:grid-cols-3 ${withCustomer ? "xl" : "lg"}:grid-cols-[${cols}]">
     ${withCustomer ? `<label class="f"><span>Khách hàng</span><select class="inp" data-q="kh"><option value="">Chọn khách hàng…</option>${custs.map((c) => `<option value="${c.code}" ${c.code === q.kh ? "selected" : ""}>${c.code} — ${esc(c.name)}</option>`).join("")}</select></label>` : ""}
     ${inp("to", "Điểm đến (ISO2)", "US", 'maxlength="2"')}
-    ${multi ? ro("Trọng lượng (kg)", t.kg, "Tổng cân thực các kiện") : inp("kg", "Trọng lượng (kg)", "1,5")}
-    ${multi ? ro("Thể tích (CBM)", t.cbm, "Tổng thể tích các kiện có kích thước") : inp("cbm", "Thể tích (CBM)", "m³")}
+    ${multi ? ro("kg", "Trọng lượng (kg)", t.kg, "Tổng cân thực các kiện") : inp("kg", "Trọng lượng (kg)", "1,5")}
+    ${multi ? ro("cbm", "Thể tích (CBM)", t.cbm, "Tổng thể tích các kiện có kích thước") : inp("cbm", "Thể tích (CBM)", "m³")}
     <button class="btn o" data-a="qp-open" ${multi ? 'style="border-color:var(--accent);color:var(--accent)"' : ""}>📦 Kích thước thông tin${multi ? ` (${t.pieces} kiện)` : ""}</button>
     ${!ncc ? "" : sel("ncc", "Nhà cung cấp", sups)}${sel("dv", "Dịch vụ", QI.QUOTE_SERVICE_TYPES)}
     ${portal ? "" : `<label class="f"><span>Ngày áp giá</span><input class="inp" type="date" data-q="date" value="${q.date}"></label>`}
@@ -3067,6 +3068,11 @@ document.addEventListener("input", (e) => {
   const el = e.target, c = el.dataset.c;
   const row = el.closest('[data-c="bulk-row"]');
   if (row && el.type !== "checkbox") $("input[type=checkbox]", row).checked = true;
+  if (el.dataset.qsum) { // gõ tay vào ô tổng cân/thể tích → chuyển về nhập tay, bỏ danh sách kiện
+    ui.quote.rows = [QI.emptyPackageRow()];
+    $$("[data-qsum]").forEach((x) => { delete x.dataset.qsum; x.style.background = ""; x.title = ""; });
+    const b = $('[data-a="qp-open"]'); if (b) { b.textContent = "📦 Kích thước thông tin"; b.removeAttribute("style"); }
+  }
   if (el.dataset.qp) { const [i, k] = el.dataset.qp.split(":"); ui.quote.rows[Number(i)][k] = el.value; qpRefreshTotal(); }
   if (c === "imp-text") ui.impRows = null;
   if (c === "pe-cell") { const box = el.closest("#pe-box"); if (box) peRefresh(box); }
