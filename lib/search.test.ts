@@ -25,8 +25,8 @@ describe("Tìm nhiều mã một lúc", () => {
 describe("Dòng tổng vận đơn", () => {
   it("cộng chính xác số lẻ (không sai số float), lợi nhuận = bán - gốc", () => {
     const t = sumOrders([
-      { packageCount: 1, actualWeight: "0.1", billedWeight: "0.2", shippedWeight: "0.1", costAmount: "100000.10", sellAmount: "150000" },
-      { packageCount: "2", actualWeight: "0.2", billedWeight: "0.15", shippedWeight: "0.25", costAmount: "200000.20", sellAmount: "180000" },
+      { packageCount: 1, actualWeight: "0.1", billedWeight: "0.2", shippedWeight: "0.1", costAmount: "100000.10", sellAmount: "150000", capitalAmount: "111000", businessProfit: "39000" },
+      { packageCount: "2", actualWeight: "0.2", billedWeight: "0.15", shippedWeight: "0.25", costAmount: "200000.20", sellAmount: "180000", capitalAmount: null, businessProfit: null },
     ]);
     expect(t).toEqual({
       orders: 2,
@@ -37,6 +37,8 @@ describe("Dòng tổng vận đơn", () => {
       costAmount: "300000.3",
       sellAmount: "330000",
       profit: "29999.7",
+      capitalAmount: "111000",
+      businessProfit: "39000",
     });
     expect(sumOrders([]).profit).toBe("0");
   });

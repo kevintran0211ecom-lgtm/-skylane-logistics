@@ -7,6 +7,7 @@ import { appUsers } from "@/drizzle/schema";
 import { requirePage } from "@/lib/auth/session";
 import { listCustomerOptions } from "@/lib/catalog/queries";
 import { getDashboard } from "@/lib/dashboard/queries";
+import { can } from "@/lib/auth/permissions";
 import { isIsoDate } from "@/lib/pricing/versioning";
 import { formatMoney } from "@/lib/utils";
 import { RevenueChart } from "./revenue-chart";
@@ -33,7 +34,10 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       : db.select({ id: appUsers.id, name: appUsers.fullName }).from(appUsers).where(eq(appUsers.role, "SALE")).orderBy(asc(appUsers.fullName)),
   ]);
   const customerCode = customers.some((c) => c.code === sp.customer) ? sp.customer : undefined;
-  const d = await getDashboard({ from, to, granularity, customerCode, saleUserId });
+  // Sale: giá vốn & lợi nhuận kinh doanh thay cho giá gốc & lợi nhuận công ty
+  const showCost = can(user.role, "money.cost");
+  const d = await getDashboard({ from, to, granularity, customerCode, saleUserId, useCapital: !showCost });
+  const profitLabel = showCost ? "Lợi nhuận" : "Lợi nhuận kinh doanh";
   const margin = d.totals.revenue ? (d.totals.profit / d.totals.revenue) * 100 : 0;
 
   return (
@@ -87,8 +91,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <Kpi label="Doanh thu" value={d.totals.revenue} sub={`${d.totals.orders.toLocaleString("vi-VN")} đơn · ${d.totals.weight.toLocaleString("vi-VN", { maximumFractionDigits: 1 })} kg tính phí`} dot="var(--series-1)" />
-        <Kpi label="Giá vốn" value={d.totals.cost} dot="var(--series-2)" />
-        <Kpi label="Lợi nhuận" value={d.totals.profit} sub={`Biên lợi nhuận ${margin.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`} dot="var(--series-3)" />
+        <Kpi label={showCost ? "Giá gốc" : "Giá vốn"} value={d.totals.cost} dot="var(--series-2)" />
+        <Kpi label={profitLabel} value={d.totals.profit} sub={`Biên lợi nhuận ${margin.toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`} dot="var(--series-3)" />
         <Kpi
           label="Tổng công nợ phải thu"
           value={d.receivable.total}
@@ -102,8 +106,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
       </Card>
 
       <div className="grid gap-4 xl:grid-cols-2">
-        <Breakdown title="Theo khách hàng (top 10 lợi nhuận)" rows={d.byCustomer.map((c) => ({ key: c.code, label: `${c.code} — ${c.name}`, ...c }))} />
-        {!user.saleScope && <Breakdown title="Theo nhân viên Sale" rows={d.bySale.map((s) => ({ key: s.saleId ?? "none", label: s.sale, ...s }))} />}
+        <Breakdown title={`Theo khách hàng (top 10 ${profitLabel.toLowerCase()})`} profitLabel={profitLabel} rows={d.byCustomer.map((c) => ({ key: c.code, label: `${c.code} — ${c.name}`, ...c }))} />
+        {!user.saleScope && <Breakdown title="Theo nhân viên Sale" profitLabel={profitLabel} rows={d.bySale.map((s) => ({ key: s.saleId ?? "none", label: s.sale, ...s }))} />}
       </div>
     </>
   );
@@ -125,7 +129,7 @@ function Kpi({ label, value, sub, dot, strong }: { label: string; value: number;
 }
 
 /** Bảng theo khách hàng / Sale — đã xếp theo lợi nhuận giảm dần (từ truy vấn) */
-function Breakdown({ title, rows }: { title: string; rows: { key: string; label: string; orders: number; weight: number; revenue: number; profit: number }[] }) {
+function Breakdown({ title, profitLabel, rows }: { title: string; profitLabel: string; rows: { key: string; label: string; orders: number; weight: number; revenue: number; profit: number }[] }) {
   return (
     <div>
       <h2 className="mb-2 text-sm font-semibold">{title}</h2>
@@ -136,7 +140,7 @@ function Breakdown({ title, rows }: { title: string; rows: { key: string; label:
             <TH className="text-right">Số đơn</TH>
             <TH className="text-right">TL tính phí (kg)</TH>
             <TH className="text-right">Doanh thu</TH>
-            <TH className="text-right">Lợi nhuận ↓</TH>
+            <TH className="text-right">{profitLabel} ↓</TH>
           </TR>
         </THead>
         <TBody>

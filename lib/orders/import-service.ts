@@ -20,6 +20,8 @@ export interface OrderImportOptions {
   defaultCustomerCode: string | null;
   /** Cổng khách hàng: mọi dòng phải là đơn của defaultCustomerCode; bỏ tuyến chỉ định (khách không được đặt) */
   lockCustomer?: boolean;
+  /** Sale: chỉ nhận đơn của các khách mình phụ trách */
+  allowedCustomers?: string[];
   sheetUrl: string | null;
   sheetTab: string | null;
 }
@@ -123,6 +125,13 @@ async function analyze(o: OrderImportOptions, file: File | null) {
       if (miss.length) errors.push({ row: x.rows[0], billCode: x.billCode, message: `thiếu ${miss.join(", ")}` });
       return miss.length === 0;
     });
+  }
+
+  if (o.allowedCustomers) {
+    const allow = new Set(o.allowedCustomers);
+    for (const d of drafts.filter((x) => !allow.has(x.customerCode)))
+      errors.push({ row: d.rows[0], billCode: d.billCode, message: `khách ${d.customerCode} không thuộc khách hàng bạn phụ trách` });
+    drafts = drafts.filter((x) => allow.has(x.customerCode));
   }
 
   const custCodes = [...new Set(drafts.map((d) => d.customerCode))];

@@ -37,6 +37,7 @@ export const ORDER_EDIT_FIELDS = [
   "packages",
   "sellAmount",
   "costAmount",
+  "capitalAmount",
 ] as const;
 export type OrderEditField = (typeof ORDER_EDIT_FIELDS)[number];
 
@@ -66,6 +67,7 @@ export const ORDER_EDIT_LABEL: Record<OrderEditField, string> = {
   packages: "Kiện hàng (kích thước, cân)",
   sellAmount: "Giá bán",
   costAmount: "Giá gốc",
+  capitalAmount: "Giá vốn",
 };
 
 const WAREHOUSE: OrderEditField[] = [
@@ -116,6 +118,8 @@ export interface OrderEditPlan {
   /** undefined = không đổi; null = bỏ ghi đè (tự tính); chuỗi = ghi đè */
   sellAmount?: string | null;
   costAmount?: string | null;
+  /** Giá vốn: undefined = không đổi; null = tự tính (giá gốc + % tuyến); chuỗi = sửa tay */
+  capitalAmount?: string | null;
   fields: OrderEditField[];
   affectsPricing: boolean;
 }
@@ -228,7 +232,8 @@ export function parseOrderEdit(form: Record<string, string>, role: Role): OrderE
         break;
       }
       case "sellAmount":
-      case "costAmount": {
+      case "costAmount":
+      case "capitalAmount": {
         const t = text(v(f));
         if (t === null) plan[f] = null;
         else {

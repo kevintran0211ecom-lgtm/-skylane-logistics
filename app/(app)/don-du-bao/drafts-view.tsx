@@ -47,6 +47,8 @@ export function DraftsView(props: {
   customers: CustomerOption[];
   masterSheetUrl?: string | null;
   canManage: boolean;
+  /** Nhập tay / Import Excel (Sale: chỉ khách mình) */
+  canCreate?: boolean;
 }) {
   const [selected, setSelected] = useState<RowSelectionState>({});
   const [dialog, setDialog] = useState<"create" | "file" | "sheet" | "reject" | "template" | null>(null);
@@ -255,6 +257,10 @@ export function DraftsView(props: {
               <Button variant="outline" onClick={() => setDialog("sheet")}>
                 <RefreshCw /> Đồng bộ Google Sheet
               </Button>
+            </>
+          )}
+          {(props.canCreate ?? props.canManage) && (
+            <>
               <Button variant="outline" onClick={() => setDialog("file")}>
                 <Upload /> Import Excel
               </Button>

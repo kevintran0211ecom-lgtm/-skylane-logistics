@@ -44,12 +44,22 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
   };
   const notFound = mode.kind === "codes" && found ? missingCodes(mode.codes, found.flatMap((f) => [f.billCode, f.trackingNumber])) : [];
 
-  // Kho: loại bỏ tiền ngay ở server — không gửi xuống trình duyệt
+  // Kho / CSKH: loại bỏ tiền ngay ở server — không gửi xuống trình duyệt. Sale: bỏ giá gốc & LN công ty (chỉ giá vốn, LN kinh doanh)
   const showMoney = can(user.role, "orders.viewMoney");
-  const safeRows = showMoney ? rows : rows.map((r) => ({ ...r, sellAmount: "", costAmount: "", profit: "" }));
-  const safeTotals = showMoney ? totals : { ...totals, sellAmount: "0", costAmount: "0", profit: "0" };
+  const showCost = can(user.role, "money.cost");
+  const safeRows = showMoney
+    ? showCost
+      ? rows
+      : rows.map((r) => ({ ...r, costAmount: "", profit: "" }))
+    : rows.map((r) => ({ ...r, sellAmount: "", costAmount: "", profit: "", capitalAmount: null, businessProfit: null }));
+  const safeTotals = showMoney
+    ? showCost
+      ? totals
+      : { ...totals, costAmount: "0", profit: "0" }
+    : { ...totals, sellAmount: "0", costAmount: "0", profit: "0", capitalAmount: "0", businessProfit: "0" };
   const perms = {
     showMoney,
+    showCost,
     drafts: can(user.role, "drafts.view"),
     bulkFields: [...BULK_FIELDS_BY_ROLE[user.role]],
     editPackages: can(user.role, "orders.editPackages"),
