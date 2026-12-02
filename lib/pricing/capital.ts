@@ -50,15 +50,41 @@ export function parseMarkupPct(raw: string): number | null {
   return n > -100 && n <= 1000 ? n : null;
 }
 
-/** Thêm % mới cho tuyến từ ngày `from`: chốt ngày kết thúc mức đang mở (from − 1 ngày). Lỗi nếu from ≤ ngày bắt đầu mức đang mở. */
-export function planMarkup(markups: CapitalMarkup[], routeCode: string, from: string): { ok: true; closeIndex: number | null; closeTo: string | null } | { ok: false; error: string } {
-  const idx = markups.findIndex((m) => m.routeCode === routeCode && !m.effectiveTo);
-  if (idx < 0) return { ok: true, closeIndex: null, closeTo: null };
-  const open = markups[idx];
-  if (from <= open.effectiveFrom) return { ok: false, error: `Ngày hiệu lực phải sau ${open.effectiveFrom} (mức % đang áp dụng).` };
-  const d = new Date(`${from}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 1);
-  return { ok: true, closeIndex: idx, closeTo: d.toISOString().slice(0, 10) };
+const addDays = (d: string, n: number) => {
+  const x = new Date(`${d}T00:00:00Z`);
+  x.setUTCDate(x.getUTCDate() + n);
+  return x.toISOString().slice(0, 10);
+};
+
+/**
+ * Áp % cho tuyến trong khoảng [from, to] (to = null: không thời hạn) — "ghi đè" khoảng đó:
+ * các mốc cũ giao nhau được cắt ngắn / tách đôi, các mốc khác giữ nguyên. Dùng cho cả thêm mốc mới và sửa % mốc cũ.
+ * Trả về danh sách mới (đã sắp theo tuyến, ngày bắt đầu) hoặc lỗi.
+ */
+export function applyMarkupRange(
+  markups: CapitalMarkup[],
+  routeCode: string,
+  from: string,
+  to: string | null,
+  pct: number,
+): { ok: true; markups: CapitalMarkup[] } | { ok: false; error: string } {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return { ok: false, error: "Chọn ngày bắt đầu." };
+  if (to && !/^\d{4}-\d{2}-\d{2}$/.test(to)) return { ok: false, error: "Ngày kết thúc không hợp lệ." };
+  if (to && to < from) return { ok: false, error: "Ngày kết thúc phải sau ngày bắt đầu." };
+  const END = "9999-12-31";
+  const out: CapitalMarkup[] = [];
+  for (const m of markups) {
+    const mEnd = m.effectiveTo ?? END;
+    if (m.routeCode !== routeCode || mEnd < from || m.effectiveFrom > (to ?? END)) {
+      out.push(m); // không giao nhau
+      continue;
+    }
+    if (m.effectiveFrom < from) out.push({ ...m, effectiveTo: addDays(from, -1) }); // phần trước khoảng mới
+    if (to && mEnd > to) out.push({ ...m, effectiveFrom: addDays(to, 1) }); // phần sau khoảng mới
+  }
+  out.push({ routeCode, pct: String(pct), effectiveFrom: from, effectiveTo: to });
+  out.sort((a, b) => a.routeCode.localeCompare(b.routeCode) || a.effectiveFrom.localeCompare(b.effectiveFrom));
+  return { ok: true, markups: out };
 }
 
 export interface ProfitOrder {

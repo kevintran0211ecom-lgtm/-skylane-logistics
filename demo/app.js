@@ -574,7 +574,7 @@ const VIEWS = {
   "nhom-gia": { label: "Nhóm giá", perm: "catalog.view", group: "Danh mục" },
   tuyen: { label: "Tuyến vận chuyển", perm: "catalog.view", group: "Danh mục" },
   "bang-gia": { label: "Kho bảng giá", perm: "pricing.view", group: "Danh mục" },
-  "gia-von": { label: "Giá vốn (% theo tuyến)", perm: "pricing.view", group: "Danh mục" },
+  "gia-von": { label: "Giá vốn", perm: "pricing.view", group: "Danh mục" },
   "nhat-ky": { label: "Nhật ký thao tác", perm: "logs.view", group: "Hệ thống" },
 };
 const home = () => P.homeFor(me().role).slice(1);
@@ -1749,41 +1749,55 @@ function vCapitalQuote() {
   </tbody></table></div>`}`;
 }
 
-/** Giá vốn (% theo tuyến): mức % đang áp dụng, lịch sử; thêm mức % mới theo ngày hiệu lực → tính lại đơn chưa khóa */
+/** Giá vốn: % nâng theo tuyến giá gốc, theo khoảng thời gian; lịch sử gọn theo tuyến, sửa được % các mốc cũ */
 function vCapitalMarkups() {
-  const manage = can("pricing.manage"), t = today();
-  const rows = S.routes.filter((r) => isOn(r) || S.capMarkups.some((m) => m.routeCode === r.code)).map((r) => {
+  const manage = can("pricing.manage"), t = today(), open = ui.capOpen || (ui.capOpen = new Set());
+  const stOf = (m) => (m.effectiveFrom > t ? ["Sắp áp dụng", "info"] : m.effectiveTo && m.effectiveTo < t ? ["Đã qua", "muted"] : ["Đang áp dụng", "ok"]);
+  const routes = S.routes.filter((r) => isOn(r) || S.capMarkups.some((m) => m.routeCode === r.code));
+  const row = (r) => {
     const hist = S.capMarkups.filter((m) => m.routeCode === r.code).sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
-    return { r, hist, cur: CAP.markupFor(S.capMarkups, r.code, t) };
-  });
-  return head("Giá vốn (% theo tuyến)", "Giá vốn = giá gốc của đơn (tuyến chỉ định, cân xuất) × (1 + % của tuyến), làm tròn lên 1.000đ. Đổi % chỉ tính lại đơn CHƯA khóa giá có ngày tính giá từ ngày hiệu lực; đơn đã khóa giữ nguyên.") + `
-  <div class="card scroll"><table class="t"><thead><tr><th>Tuyến giá gốc</th><th>Dịch vụ</th><th class="num">% đang áp dụng</th><th>Lịch sử</th>${manage ? "<th>Đặt % mới</th>" : ""}</tr></thead><tbody>
-  ${rows.map(({ r, hist, cur }) => `<tr><td><b>${esc(r.code)}</b></td><td>${badge(r.service, "info")}</td>
-    <td class="num text-base font-semibold">${cur == null ? '<span class="muted">Chưa đặt (0%)</span>' : `+${cur.toLocaleString("vi-VN")}%`}</td>
-    <td class="text-xs">${hist.map((m) => `<div>${V.viDate(m.effectiveFrom)} → ${m.effectiveTo ? V.viDate(m.effectiveTo) : "nay"}: <b>+${Number(m.pct).toLocaleString("vi-VN")}%</b></div>`).join("") || '<span class="muted">—</span>'}</td>
-    ${manage ? `<td><div class="flex flex-wrap items-center gap-1" data-route="${esc(r.code)}"><input class="inp num" data-k="pct" placeholder="%" style="width:70px;height:30px"><input class="inp" type="date" data-k="from" value="${t}" style="width:140px;height:30px"><button class="btn sm" data-a="cap-set">Lưu</button></div></td>` : ""}</tr>`).join("")}
+    const cur = CAP.markupFor(S.capMarkups, r.code, t), next = hist.find((m) => m.effectiveFrom > t), isOpen = open.has(r.code);
+    const main = `<tr class="cursor-pointer" data-a="cap-toggle" data-route="${esc(r.code)}" style="${isOpen ? "background:var(--soft)" : ""}">
+      <td><span class="muted">${isOpen ? "▾" : "▸"}</span> <b>${esc(r.code)}</b></td><td>${badge(r.service, "info")}</td>
+      <td class="num text-base font-semibold">${cur == null ? '<span class="muted text-sm">Chưa đặt (0%)</span>' : `+${cur.toLocaleString("vi-VN")}%`}</td>
+      <td class="text-xs">${next ? `Từ ${V.viDate(next.effectiveFrom)}: <b>+${Number(next.pct).toLocaleString("vi-VN")}%</b>` : '<span class="muted">—</span>'}</td>
+      <td class="num text-xs muted">${hist.length} mốc</td></tr>`;
+    if (!isOpen) return main;
+    const seg = hist.map((m) => { const [lab, tone] = stOf(m); return `<tr data-route="${esc(r.code)}" data-from="${m.effectiveFrom}" data-to="${m.effectiveTo || ""}">
+      <td class="num">${V.viDate(m.effectiveFrom)} → ${m.effectiveTo ? V.viDate(m.effectiveTo) : "không thời hạn"}</td><td>${badge(lab, tone)}</td>
+      <td class="num">${manage ? `<input class="inp num" data-k="pct" value="${esc(String(Number(m.pct)).replace(".", ","))}" style="width:80px;height:30px;text-align:right"> %` : `<b>+${Number(m.pct).toLocaleString("vi-VN")}%</b>`}</td>
+      <td>${manage ? `<button class="btn o sm" data-a="cap-edit">Lưu %</button> <button class="btn g sm" data-a="cap-del" title="Xóa mốc — khoảng này về 0%">Xóa</button>` : ""}</td></tr>`; }).join("") || '<tr><td colspan="4" class="muted">Chưa có mốc nào (đang tính 0%).</td></tr>';
+    const add = manage ? `<tr data-route="${esc(r.code)}" style="background:color-mix(in srgb,var(--accent) 6%,transparent)">
+      <td><div class="flex flex-wrap items-center gap-1"><input class="inp" type="date" data-k="from" value="${t}" style="width:145px;height:30px" aria-label="Từ ngày"> → <input class="inp" type="date" data-k="to" style="width:145px;height:30px" aria-label="Đến ngày (trống = không thời hạn)" title="Để trống = không thời hạn"></div></td>
+      <td class="text-xs muted">Mốc mới</td><td class="num"><input class="inp num" data-k="pct" placeholder="%" style="width:80px;height:30px;text-align:right"> %</td>
+      <td><button class="btn sm" data-a="cap-add">+ Áp dụng</button></td></tr>` : "";
+    return main + `<tr><td colspan="5" style="padding:4px 12px 12px 28px"><div class="card scroll"><table class="t"><thead><tr><th>Khoảng thời gian</th><th>Trạng thái</th><th class="num">% nâng</th><th></th></tr></thead><tbody>${seg}${add}</tbody></table></div>
+      ${manage ? '<p class="mt-1 text-xs muted">Áp % cho một khoảng sẽ ghi đè phần trùng của các mốc khác (tự cắt / tách mốc). Đến ngày để trống = không thời hạn.</p>' : ""}</td></tr>`;
+  };
+  return head("Giá vốn", "Giá vốn = giá gốc của đơn (tuyến chỉ định, cân xuất) × (1 + % nâng của tuyến), làm tròn lên 1.000đ. Đổi % chỉ tính lại giá vốn đơn CHƯA khóa giá có ngày tính giá nằm trong khoảng đổi; đơn đã khóa giữ nguyên.", `<button class="btn g sm" data-a="cap-all">${open.size ? "Thu gọn tất cả" : "Mở tất cả"}</button>`) + `
+  <div class="card scroll"><table class="t"><thead><tr><th>Tuyến giá gốc</th><th>Dịch vụ</th><th class="num">% đang áp dụng</th><th>Mốc kế tiếp</th><th class="num">Lịch sử</th></tr></thead><tbody>
+  ${routes.map(row).join("")}
   </tbody></table></div>`;
 }
-function capSet(el) {
-  const box = el.closest("[data-route]"), code = box.dataset.route;
-  const pct = CAP.parseMarkupPct($('[data-k="pct"]', box).value), from = $('[data-k="from"]', box).value;
-  if (pct === null) return toast("Nhập % hợp lệ (vd 10 hoặc 12,5).", "bad");
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return toast("Chọn ngày hiệu lực.", "bad");
-  const plan = CAP.planMarkup(S.capMarkups, code, from);
-  if (!plan.ok) return toast(plan.error, "bad");
-  if (plan.closeIndex !== null) S.capMarkups[plan.closeIndex].effectiveTo = plan.closeTo;
-  S.capMarkups.push({ routeCode: code, pct: String(pct), effectiveFrom: from, effectiveTo: null });
+/** Áp % cho tuyến trong khoảng [from, to] rồi tính lại giá vốn đơn chưa khóa trong khoảng */
+function capApply(code, from, to, pct, verb) {
+  const r = CAP.applyMarkupRange(S.capMarkups, code, from, to || null, pct);
+  if (!r.ok) return toast(r.error, "bad");
+  S.capMarkups = r.markups;
+  capRecompute(code, from, to, (n, locked) => `${verb} tuyến ${code}: +${pct.toLocaleString("vi-VN")}% cho ${V.viDate(from)} → ${to ? V.viDate(to) : "không thời hạn"}; tính lại giá vốn ${n} đơn chưa khóa${locked ? `; ${locked} đơn đã khóa giữ nguyên` : ""}.`);
+}
+function capRecompute(code, from, to, msg) {
   let n = 0, locked = 0;
   for (const o of S.orders) {
-    if ((o.assigned || o.route) !== code || pd(o) < from) continue;
+    const d = pd(o);
+    if ((o.assigned || o.route) !== code || d < from || (to && d > to)) continue;
     if (o.locked) { locked++; continue; }
     if (o.capitalOv) continue;
     setCapital(S, o); n++;
   }
   save(); render();
-  toast(`Tuyến ${code}: +${pct}% từ ${V.viDate(from)}; tính lại giá vốn ${n} đơn chưa khóa${locked ? `; ${locked} đơn đã khóa giữ nguyên` : ""}.`);
+  toast(msg(n, locked));
 }
-
 /** Ngày thanh toán đủ của đơn = ngày phiếu thu cuối cùng làm bảng kê về 0 (đơn "Đã thanh toán") */
 function paidAtOf(o) {
   if (o.debt !== "Đã thanh toán") return null;
@@ -2754,7 +2768,23 @@ const A = {
   "st-xlsx": (el, e) => { e.stopPropagation(); downloadStatementXlsx(S.statements.find((x) => x.id === Number(el.dataset.id))).catch((err) => toast("Không tạo được file Excel: " + err.message, "bad")); },
   "st-search": () => { ui.stq.q = $("#st-q").value.trim(); render(); },
   noop: () => {},
-  "cap-set": (el) => capSet(el),
+  "cap-toggle": (el) => { const c = el.dataset.route, o = ui.capOpen; o.has(c) ? o.delete(c) : o.add(c); render(); },
+  "cap-all": () => { const o = ui.capOpen; if (o.size) o.clear(); else S.routes.forEach((r) => o.add(r.code)); render(); },
+  "cap-add": (el) => {
+    const tr = el.closest("tr"), pct = CAP.parseMarkupPct($('[data-k="pct"]', tr).value);
+    if (pct === null) return toast("Nhập % hợp lệ (vd 10 hoặc 12,5).", "bad");
+    capApply(tr.dataset.route, $('[data-k="from"]', tr).value, $('[data-k="to"]', tr).value, pct, "Đã áp");
+  },
+  "cap-edit": (el) => {
+    const tr = el.closest("tr"), pct = CAP.parseMarkupPct($('[data-k="pct"]', tr).value);
+    if (pct === null) return toast("Nhập % hợp lệ (vd 10 hoặc 12,5).", "bad");
+    capApply(tr.dataset.route, tr.dataset.from, tr.dataset.to, pct, "Đã sửa");
+  },
+  "cap-del": (el) => {
+    const tr = el.closest("tr"), { route, from, to } = tr.dataset;
+    S.capMarkups = S.capMarkups.filter((m) => !(m.routeCode === route && m.effectiveFrom === from && (m.effectiveTo || "") === to));
+    capRecompute(route, from, to, (n, locked) => `Đã xóa mốc ${V.viDate(from)} → ${to ? V.viDate(to) : "không thời hạn"} của tuyến ${route} (khoảng này về 0%); tính lại ${n} đơn chưa khóa${locked ? `; ${locked} đơn đã khóa giữ nguyên` : ""}.`);
+  },
   "bp-xlsx": () => bizProfitXlsx().catch((e) => toast("Không tạo được file Excel: " + e.message, "bad")),
   "st-selclear": () => { ui.stq.sel.clear(); render(); },
   "st-zip": () => downloadStatementsZip().catch((err) => toast("Không tạo được file .zip: " + err.message, "bad")),

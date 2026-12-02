@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { businessProfit, capitalFromCost, markupFor, parseMarkupPct, planMarkup, saleProfitReport } from "./capital";
+import { applyMarkupRange, businessProfit, capitalFromCost, markupFor, parseMarkupPct, saleProfitReport } from "./capital";
 
 const M = [
   { routeCode: "VNFZZXR", pct: "10", effectiveFrom: "2026-10-01", effectiveTo: "2026-11-30" },
@@ -31,9 +31,18 @@ describe("Giá vốn", () => {
     expect(parseMarkupPct("12,5%")).toBe(12.5);
     expect(parseMarkupPct("-100")).toBe(null);
     expect(parseMarkupPct("abc")).toBe(null);
-    expect(planMarkup(M, "VNFZZXR", "2027-01-01")).toEqual({ ok: true, closeIndex: 1, closeTo: "2026-12-31" });
-    expect(planMarkup(M, "VNFZZXR", "2026-12-01").ok).toBe(false);
-    expect(planMarkup(M, "MOI", "2026-12-05")).toEqual({ ok: true, closeIndex: null, closeTo: null });
+  });
+  it("áp % theo khoảng thời gian: cắt / tách mốc cũ, sửa % mốc cũ", () => {
+    const pick = (r: ReturnType<typeof applyMarkupRange>) => (r.ok ? r.markups.filter((m) => m.routeCode === "VNFZZXR").map((m) => `${m.effectiveFrom}→${m.effectiveTo ?? "…"}:${m.pct}`) : r.error);
+    // khoảng giữa mốc 10% → tách đôi
+    expect(pick(applyMarkupRange(M, "VNFZZXR", "2026-11-01", "2026-11-15", 8))).toEqual(["2026-10-01→2026-10-31:10", "2026-11-01→2026-11-15:8", "2026-11-16→2026-11-30:10", "2026-12-01→…:12.5"]);
+    // từ ngày, không thời hạn → cắt mốc đang mở
+    expect(pick(applyMarkupRange(M, "VNFZZXR", "2027-01-01", null, 15))).toEqual(["2026-10-01→2026-11-30:10", "2026-12-01→2026-12-31:12.5", "2027-01-01→…:15"]);
+    // sửa % mốc cũ = áp lại đúng khoảng của mốc đó
+    expect(pick(applyMarkupRange(M, "VNFZZXR", "2026-10-01", "2026-11-30", 9))).toEqual(["2026-10-01→2026-11-30:9", "2026-12-01→…:12.5"]);
+    // tuyến khác không đổi; lỗi ngày
+    expect(applyMarkupRange(M, "VNFZZXR", "2026-12-05", null, 1).ok && applyMarkupRange(M, "VNFZZXR", "2026-12-05", null, 1).markups.some((m) => m.routeCode === "UPS" && m.pct === 5)).toBe(true);
+    expect(pick(applyMarkupRange(M, "VNFZZXR", "2026-12-10", "2026-12-01", 1))).toBe("Ngày kết thúc phải sau ngày bắt đầu.");
   });
 });
 
