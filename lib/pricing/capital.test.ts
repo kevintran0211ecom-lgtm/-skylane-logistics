@@ -41,8 +41,8 @@ describe("Báo cáo LN kinh doanh theo Sale", () => {
   it("chỉ đơn thanh toán đủ trong tháng; đơn lỗ trừ vào tổng", () => {
     const r = saleProfitReport(
       [
-        { saleId: "s1", saleName: "Lan", paidAt: "2026-11-20", sell: 300000, capital: 275000 },
-        { saleId: "s1", saleName: "Lan", paidAt: "2026-11-25", sell: 200000, capital: 250000 }, // lỗ 50.000
+        { saleId: "s1", saleName: "Lan", paidAt: "2026-11-20", sell: 300000, capital: 275000, billed: 2.5 },
+        { saleId: "s1", saleName: "Lan", paidAt: "2026-11-25", sell: 200000, capital: 250000, billed: 1.1 }, // lỗ 50.000
         { saleId: "s2", saleName: "Minh", paidAt: "2026-11-02", sell: 500000, capital: 400000 },
         { saleId: "s2", saleName: "Minh", paidAt: "2026-12-01", sell: 999000, capital: 1 }, // tháng khác
         { saleId: "s1", saleName: "Lan", paidAt: null, sell: 999000, capital: 1 }, // chưa thanh toán đủ
@@ -53,6 +53,7 @@ describe("Báo cáo LN kinh doanh theo Sale", () => {
       ["Minh", 1, 100000, 0],
       ["Lan", 2, -25000, 1],
     ]);
-    expect(r.total).toEqual({ orders: 3, sell: 1000000, capital: 925000, profit: 75000, lossOrders: 1, missingCapital: 0 });
+    expect(r.rows[1].billedWeight).toBe(3.6);
+    expect(r.total).toEqual({ orders: 3, billedWeight: 3.6, sell: 1000000, capital: 925000, profit: 75000, lossOrders: 1, missingCapital: 0 });
   });
 });

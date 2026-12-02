@@ -67,11 +67,14 @@ export interface ProfitOrder {
   paidAt: string | null; // ngày thanh toán đủ (YYYY-MM-DD) — null = chưa thanh toán đủ
   sell: number;
   capital: number | null;
+  /** Cân tính phí (kg) */
+  billed?: number;
 }
 export interface SaleProfitRow {
   saleId: string | null;
   saleName: string;
   orders: number;
+  billedWeight: number;
   sell: number;
   capital: number;
   profit: number;
@@ -85,8 +88,9 @@ export function saleProfitReport(list: ProfitOrder[], month: string): { rows: Sa
   for (const o of list) {
     if (!o.paidAt || o.paidAt.slice(0, 7) !== month) continue;
     const k = o.saleId ?? "-";
-    const r = m.get(k) ?? { saleId: o.saleId, saleName: o.saleName || "Chưa gán Sale", orders: 0, sell: 0, capital: 0, profit: 0, lossOrders: 0, missingCapital: 0 };
+    const r = m.get(k) ?? { saleId: o.saleId, saleName: o.saleName || "Chưa gán Sale", orders: 0, billedWeight: 0, sell: 0, capital: 0, profit: 0, lossOrders: 0, missingCapital: 0 };
     r.orders++;
+    r.billedWeight = Math.round((r.billedWeight + (o.billed ?? 0)) * 1000) / 1000;
     r.sell += o.sell;
     if (o.capital === null) r.missingCapital++;
     const cap = o.capital ?? 0;
@@ -98,8 +102,8 @@ export function saleProfitReport(list: ProfitOrder[], month: string): { rows: Sa
   }
   const rows = [...m.values()].sort((a, b) => b.profit - a.profit);
   const total = rows.reduce(
-    (t, r) => ({ orders: t.orders + r.orders, sell: t.sell + r.sell, capital: t.capital + r.capital, profit: t.profit + r.profit, lossOrders: t.lossOrders + r.lossOrders, missingCapital: t.missingCapital + r.missingCapital }),
-    { orders: 0, sell: 0, capital: 0, profit: 0, lossOrders: 0, missingCapital: 0 },
+    (t, r) => ({ orders: t.orders + r.orders, billedWeight: Math.round((t.billedWeight + r.billedWeight) * 1000) / 1000, sell: t.sell + r.sell, capital: t.capital + r.capital, profit: t.profit + r.profit, lossOrders: t.lossOrders + r.lossOrders, missingCapital: t.missingCapital + r.missingCapital }),
+    { orders: 0, billedWeight: 0, sell: 0, capital: 0, profit: 0, lossOrders: 0, missingCapital: 0 },
   );
   return { rows, total };
 }

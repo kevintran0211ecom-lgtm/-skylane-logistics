@@ -1798,45 +1798,51 @@ function bizProfitData() {
   const mine = me().role === "SALE";
   const list = S.orders.filter((o) => inScope(o.customer)).map((o) => {
     const c = cust(o.customer), u = S.users.find((x) => x.id === c?.saleId);
-    return { o, saleId: c?.saleId || null, saleName: u?.name || "", paidAt: paidAtOf(o), sell: Number(o.sell || 0), capital: o.capital == null ? null : Number(o.capital) };
+    return { o, saleId: c?.saleId || null, saleName: u?.name || "", paidAt: paidAtOf(o), sell: Number(o.sell || 0), capital: o.capital == null ? null : Number(o.capital), billed: Number(o.billed || 0) };
   });
   const rep = CAP.saleProfitReport(list, f.month);
+  // Chưa thu (hiện tại) theo Sale = số còn nợ các bảng kê đang hiệu lực + giá bán đơn chưa lên bảng kê
+  const owed = new Map();
+  const add = (code, v) => { const k = cust(code)?.saleId || "-"; owed.set(k, (owed.get(k) || 0) + v); };
+  for (const st of S.statements) if (st.status === "ACTIVE" && inScope(st.customer)) add(st.customer, Math.max(0, Number(st.total) - Number(st.paid)));
+  for (const o of S.orders) if (o.debt === "Chưa thanh toán" && inScope(o.customer)) add(o.customer, Number(o.sell || 0));
+  // Sale chưa có đơn thanh toán đủ trong tháng nhưng còn công nợ vẫn hiện (số đơn 0)
+  for (const k of owed.keys()) if (!rep.rows.some((r) => (r.saleId || "-") === k)) rep.rows.push({ saleId: k === "-" ? null : k, saleName: S.users.find((u) => u.id === k)?.name || "Chưa gán Sale", orders: 0, billedWeight: 0, sell: 0, capital: 0, profit: 0, lossOrders: 0, missingCapital: 0 });
+  rep.rows.forEach((r) => (r.unpaid = owed.get(r.saleId || "-") || 0));
+  rep.total.unpaid = rep.rows.reduce((t, r) => t + r.unpaid, 0);
   const detail = list.filter((x) => x.paidAt && x.paidAt.slice(0, 7) === f.month && (!f.sale || (x.saleId || "-") === f.sale)).sort((a, b) => (a.paidAt < b.paidAt ? -1 : 1));
   return { f, mine, rep, detail };
 }
 function vBizProfit() {
-  const { f, mine, rep, detail } = bizProfitData();
+  const { f, mine, rep } = bizProfitData();
   const months = [...new Set([today().slice(0, 7), ...S.orders.map(paidAtOf).filter(Boolean).map((d) => d.slice(0, 7))])].sort().reverse();
   const pc = (v) => `<b style="color:${v < 0 ? "#dc2626" : "#047857"}">${money(v)}</b>`;
   return head("Lợi nhuận kinh doanh", "Lợi nhuận kinh doanh = giá bán − giá vốn. Chỉ tính đơn khách ĐÃ THANH TOÁN ĐỦ, kỳ theo tháng thanh toán đủ; đơn lỗ được trừ vào tổng.", `<button class="btn o" data-a="bp-xlsx">⬇ Tải Excel</button>`) + `
   <div class="card mb-4 flex flex-wrap items-center gap-2 p-3"><span class="text-sm font-medium">Tháng</span><select class="inp" style="width:140px" data-c="bp-month">${months.map((m) => `<option value="${m}" ${m === f.month ? "selected" : ""}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join("")}</select>
-    ${mine ? "" : `<span class="text-sm font-medium">Sale</span><select class="inp" style="width:180px" data-c="bp-sale"><option value="">Tất cả</option>${rep.rows.map((r) => `<option value="${r.saleId || "-"}" ${f.sale === (r.saleId || "-") ? "selected" : ""}>${esc(r.saleName)}</option>`).join("")}</select>`}</div>
-  ${mine ? "" : `<div class="card scroll mb-4"><table class="t"><thead><tr><th>Sale</th><th class="num">Số đơn</th><th class="num">Giá bán</th><th class="num">Giá vốn</th><th class="num">Lợi nhuận kinh doanh</th><th class="num">Đơn lỗ</th></tr></thead><tbody>
-  ${rep.rows.map((r) => `<tr><td><b>${esc(r.saleName)}</b></td><td class="num">${r.orders}</td><td class="num">${money(r.sell)}</td><td class="num">${money(r.capital)}</td><td class="num">${pc(r.profit)}</td><td class="num">${r.lossOrders || ""}</td></tr>`).join("") || '<tr><td colspan="6" class="py-6 text-center muted">Chưa có đơn thanh toán đủ trong tháng này.</td></tr>'}
-  ${rep.rows.length ? `<tr style="background:var(--soft)"><td><b>Tổng</b></td><td class="num"><b>${rep.total.orders}</b></td><td class="num"><b>${money(rep.total.sell)}</b></td><td class="num"><b>${money(rep.total.capital)}</b></td><td class="num">${pc(rep.total.profit)}</td><td class="num">${rep.total.lossOrders || ""}</td></tr>` : ""}
+</div>
+  ${mine ? `<div class="mb-4 grid gap-3 sm:grid-cols-5">${[["Số đơn", rep.total.orders.toLocaleString("vi-VN")], ["Cân tính phí", kg(rep.total.billedWeight) + " kg"], ["Đã thu (trong tháng)", money(rep.total.sell)], ["Chưa thu (hiện tại)", money(rep.total.unpaid)], ["Lợi nhuận kinh doanh", pc(rep.total.profit)]].map(([k, v]) => `<div class="card p-3"><div class="text-xs muted">${k}</div><div class="text-lg font-semibold">${v}</div></div>`).join("")}</div>`
+  : `<div class="card scroll mb-4"><table class="t"><thead><tr><th>Sale</th><th class="num">Số đơn</th><th class="num">Cân tính phí (kg)</th><th class="num" title="Giá bán các đơn thanh toán đủ trong tháng">Đã thu</th><th class="num" title="Công nợ hiện tại: còn nợ bảng kê + đơn chưa lên bảng kê">Chưa thu</th><th class="num">Lợi nhuận kinh doanh</th><th class="num">Đơn lỗ</th></tr></thead><tbody>
+  ${rep.rows.map((r) => `<tr><td><b>${esc(r.saleName)}</b></td><td class="num">${r.orders}</td><td class="num">${kg(r.billedWeight)}</td><td class="num">${money(r.sell)}</td><td class="num" style="color:#b45309">${money(r.unpaid)}</td><td class="num">${pc(r.profit)}</td><td class="num">${r.lossOrders || ""}</td></tr>`).join("") || '<tr><td colspan="7" class="py-6 text-center muted">Chưa có đơn thanh toán đủ trong tháng này.</td></tr>'}
+  ${rep.rows.length ? `<tr style="background:var(--soft)"><td><b>Tổng</b></td><td class="num"><b>${rep.total.orders}</b></td><td class="num"><b>${kg(rep.total.billedWeight)}</b></td><td class="num"><b>${money(rep.total.sell)}</b></td><td class="num" style="color:#b45309"><b>${money(rep.total.unpaid)}</b></td><td class="num">${pc(rep.total.profit)}</td><td class="num">${rep.total.lossOrders || ""}</td></tr>` : ""}
   </tbody></table></div>`}
-  ${mine ? `<div class="mb-4 grid gap-3 sm:grid-cols-4">${[["Số đơn", rep.total.orders.toLocaleString("vi-VN")], ["Giá bán", money(rep.total.sell)], ["Giá vốn", money(rep.total.capital)], ["Lợi nhuận kinh doanh", pc(rep.total.profit)]].map(([k, v]) => `<div class="card p-3"><div class="text-xs muted">${k}</div><div class="text-lg font-semibold">${v}</div></div>`).join("")}</div>` : ""}
-  <h3 class="mb-2 text-sm font-semibold">Chi tiết đơn (${detail.length})</h3>
-  <div class="card scroll"><table class="t"><thead><tr><th>Ngày thanh toán đủ</th><th>Mã vận đơn</th><th>Khách hàng</th>${mine ? "" : "<th>Sale</th>"}<th class="num">Giá bán</th><th class="num">Giá vốn</th><th class="num">Lợi nhuận kinh doanh</th></tr></thead><tbody>
-  ${detail.map((x) => `<tr><td class="num">${V.viDate(x.paidAt)}</td><td><b>${esc(x.o.bill)}</b></td><td>${esc(x.o.customer)}</td>${mine ? "" : `<td>${esc(x.saleName || "Chưa gán")}</td>`}<td class="num">${money(x.sell)}</td><td class="num">${x.capital == null ? "—" : money(x.capital)}</td><td class="num">${pc(x.sell - (x.capital || 0))}</td></tr>`).join("") || `<tr><td colspan="7" class="py-6 text-center muted">Không có đơn.</td></tr>`}
-  </tbody></table></div>`;
+  <p class="text-xs muted">Đã thu = giá bán các đơn thanh toán đủ trong tháng (cơ sở tính lợi nhuận kinh doanh) · Chưa thu = công nợ hiện tại của khách (còn nợ bảng kê + đơn chưa lên bảng kê). Chi tiết từng đơn có trong file Excel.</p>`;
 }
 async function bizProfitXlsx() {
   if (!window.ExcelJS) return toast("Chưa tải được thư viện Excel — kiểm tra kết nối mạng rồi thử lại.", "bad");
   const { f, mine, rep, detail } = bizProfitData();
   const wb = new ExcelJS.Workbook(), mm = `${f.month.slice(5)}-${f.month.slice(0, 4)}`;
   const style = (ws) => { ws.getRow(1).font = { bold: true }; ws.columns.forEach((c) => (c.width = Math.max(12, String(c.header || "").length + 4))); };
-  if (!mine) {
-    const ws = wb.addWorksheet("Theo Sale");
-    ws.columns = [{ header: "Sale" }, { header: "Số đơn" }, { header: "Giá bán" }, { header: "Giá vốn" }, { header: "Lợi nhuận kinh doanh" }, { header: "Đơn lỗ" }];
-    for (const r of rep.rows) ws.addRow([r.saleName, r.orders, r.sell, r.capital, r.profit, r.lossOrders]);
-    ws.addRow(["Tổng", rep.total.orders, rep.total.sell, rep.total.capital, rep.total.profit, rep.total.lossOrders]).font = { bold: true };
-    [3, 4, 5].forEach((i) => (ws.getColumn(i).numFmt = "#,##0")); style(ws);
+  {
+    const ws = wb.addWorksheet(mine ? "Tổng hợp" : "Theo Sale");
+    ws.columns = [{ header: "Sale" }, { header: "Số đơn" }, { header: "Cân tính phí (kg)" }, { header: "Đã thu" }, { header: "Chưa thu (hiện tại)" }, { header: "Lợi nhuận kinh doanh" }, { header: "Đơn lỗ" }];
+    for (const r of rep.rows) ws.addRow([r.saleName, r.orders, r.billedWeight, r.sell, r.unpaid, r.profit, r.lossOrders]);
+    if (!mine) ws.addRow(["Tổng", rep.total.orders, rep.total.billedWeight, rep.total.sell, rep.total.unpaid, rep.total.profit, rep.total.lossOrders]).font = { bold: true };
+    ws.getColumn(3).numFmt = "#,##0.00"; [4, 5, 6].forEach((i) => (ws.getColumn(i).numFmt = "#,##0")); style(ws);
   }
   const wd = wb.addWorksheet("Chi tiết đơn");
-  wd.columns = [{ header: "Ngày thanh toán đủ" }, { header: "Mã vận đơn" }, { header: "Mã KH" }, { header: "Sale" }, { header: "Giá bán" }, { header: "Giá vốn" }, { header: "Lợi nhuận kinh doanh" }];
-  for (const x of detail) wd.addRow([V.viDate(x.paidAt), x.o.bill, x.o.customer, x.saleName, x.sell, x.capital, x.sell - (x.capital || 0)]);
-  [5, 6, 7].forEach((i) => (wd.getColumn(i).numFmt = "#,##0")); style(wd);
+  wd.columns = [{ header: "Ngày thanh toán đủ" }, { header: "Mã vận đơn" }, { header: "Mã KH" }, { header: "Sale" }, { header: "Cân tính phí (kg)" }, { header: "Giá bán" }, { header: "Giá vốn" }, { header: "Lợi nhuận kinh doanh" }];
+  for (const x of detail) wd.addRow([V.viDate(x.paidAt), x.o.bill, x.o.customer, x.saleName, x.billed, x.sell, x.capital, x.sell - (x.capital || 0)]);
+  wd.getColumn(5).numFmt = "#,##0.00"; [6, 7, 8].forEach((i) => (wd.getColumn(i).numFmt = "#,##0")); style(wd);
   const name = `Loi-nhuan-kinh-doanh-${mm}.xlsx`;
   if (await saveBlob(new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name)) toast(`Đã tải ${name}`);
 }
@@ -3012,7 +3018,6 @@ document.addEventListener("change", (e) => {
   else if (c === "stn-from" || c === "stn-to") { ui.stNew[c.slice(4)] = el.value; render(); }
   else if (c === "stn-sel") { const id = Number(el.value); el.checked ? ui.stNew.sel.add(id) : ui.stNew.sel.delete(id); render(); }
   else if (c === "bp-month") { ui.bp.month = el.value; ui.bp.sale = ""; render(); }
-  else if (c === "bp-sale") { ui.bp.sale = el.value; render(); }
   else if (c === "st-sel") { const id = Number(el.value); el.checked ? ui.stq.sel.add(id) : ui.stq.sel.delete(id); render(); }
   else if (c === "st-selall") { const vis = [...$$('[data-c="st-sel"]')].map((x) => Number(x.value)); for (const id of vis) el.checked ? ui.stq.sel.add(id) : ui.stq.sel.delete(id); render(); }
   else if (c === "stn-all") { const n = ui.stNew, lk = stnLookup(n), ok = lk ? new Set(lk.ok.map((o) => o.id)) : null; const ids = S.orders.filter((o) => stnBase(o, n) && (ok ? ok.has(o.id) : (!n.from || pd(o) >= n.from) && (!n.to || pd(o) <= n.to))).map((o) => o.id); ids.forEach((id) => (el.checked ? n.sel.add(id) : n.sel.delete(id))); render(); }
