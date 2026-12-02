@@ -42,6 +42,7 @@ type Props = {
   total: number;
   selectedIds: string[];
   showMoney: boolean;
+  showCost?: boolean;
 };
 
 function ColumnList({
@@ -103,8 +104,8 @@ function ColumnList({
   );
 }
 
-export function ExportDialog({ open, onOpenChange, filter, total, selectedIds, showMoney }: Props) {
-  const cols = useMemo(() => exportColumnsFor(showMoney), [showMoney]);
+export function ExportDialog({ open, onOpenChange, filter, total, selectedIds, showMoney, showCost = showMoney }: Props) {
+  const cols = useMemo(() => exportColumnsFor(showMoney, showCost), [showMoney, showCost]);
   const allKeys = useMemo(() => cols.map((c) => c.key), [cols]);
   const labels = useMemo(() => new Map(cols.map((c) => [c.key, c.label])), [cols]);
   const visible = useMemo(() => VISIBLE_COLUMNS.filter((k) => labels.has(k)), [labels]);

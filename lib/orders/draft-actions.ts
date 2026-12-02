@@ -25,8 +25,14 @@ const readIds = (fd: FormData) => ids.safeParse(String(fd.get("ids") ?? "").spli
 // -----------------------------------------------------------------------------
 // Nhập tay (nội bộ)
 // -----------------------------------------------------------------------------
+/** Sale: danh sách khách mình phụ trách (null = không giới hạn) */
+async function ownCustomers(saleScope: string | null | undefined): Promise<string[] | undefined> {
+  if (!saleScope) return undefined;
+  return (await db.select({ c: customers.customerCode }).from(customers).where(eq(customers.saleUserId, saleScope))).map((r) => r.c);
+}
+
 export async function createDraft(_p: ActionState<StageResult>, fd: FormData): Promise<ActionState<StageResult>> {
-  const g = await guard("drafts.manage");
+  const g = await guard("drafts.create");
   if (!g.ok) return g;
   const parsed = createOrderSchema.safeParse(formToObject(fd));
   if (!parsed.success) return { ok: false, error: "Vui lòng kiểm tra lại thông tin.", fieldErrors: zodFieldErrors(parsed.error.issues) };
@@ -37,6 +43,8 @@ export async function createDraft(_p: ActionState<StageResult>, fd: FormData): P
       db.select({ c: routes.routeCode }).from(routes).where(inArray(routes.routeCode, [d.routeCode, d.assignedRouteCode ?? d.routeCode])),
     ]);
     if (!c.length) return { ok: false, error: `Không có khách hàng ${d.customerCode}.` };
+    const own = await ownCustomers(g.user.saleScope);
+    if (own && !own.includes(d.customerCode)) return { ok: false, error: `Khách ${d.customerCode} không thuộc khách hàng bạn phụ trách.` };
     if (r.length < new Set([d.routeCode, d.assignedRouteCode ?? d.routeCode]).size) return { ok: false, error: "Tuyến không có trong Danh mục." };
     const res = await stageDrafts([draftFromInput(d)], { source: "MANUAL", userId: g.user.id });
     if (!res.added) return { ok: false, error: `Trùng order_key ${d.customerCode}|${d.billCode} — đơn đã có trong Vận đơn hoặc Đơn hàng dự báo.` };
@@ -57,22 +65,22 @@ const importError = (e: unknown) =>
   }) as const;
 
 export async function previewOrders(_p: ActionState<OrderImportPreview>, fd: FormData): Promise<ActionState<OrderImportPreview>> {
-  const g = await guard("drafts.manage");
+  const g = await guard("drafts.create");
   if (!g.ok) return g;
   try {
     const { options, file } = readOrderImportForm(fd);
-    return { ok: true, data: await previewOrderImport(options, file) };
+    return { ok: true, data: await previewOrderImport({ ...options, allowedCustomers: await ownCustomers(g.user.saleScope) }, file) };
   } catch (e) {
     return importError(e);
   }
 }
 
 export async function importOrders(_p: ActionState<StageResult>, fd: FormData): Promise<ActionState<StageResult>> {
-  const g = await guard("drafts.manage");
+  const g = await guard("drafts.create");
   if (!g.ok) return g;
   try {
     const { options, file } = readOrderImportForm(fd);
-    const r = await stageOrderImport(options, file, g.user.id);
+    const r = await stageOrderImport({ ...options, allowedCustomers: await ownCustomers(g.user.saleScope) }, file, g.user.id);
     done();
     return {
       ok: true,

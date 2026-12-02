@@ -28,6 +28,9 @@ export interface OrderTotalsInput {
   shippedWeight: string;
   costAmount: string;
   sellAmount: string;
+  capitalAmount?: string | null;
+  /** LN kinh doanh của đơn (giá bán + phụ phí − giá vốn) */
+  businessProfit?: string | null;
 }
 
 export interface OrderTotals {
@@ -39,6 +42,8 @@ export interface OrderTotals {
   costAmount: string; // Giá gốc
   sellAmount: string; // Giá bán
   profit: string; // Lợi nhuận = giá bán - giá gốc
+  capitalAmount: string; // Giá vốn
+  businessProfit: string; // LN kinh doanh = giá bán - giá vốn
 }
 
 export const EMPTY_TOTALS: OrderTotals = {
@@ -50,12 +55,14 @@ export const EMPTY_TOTALS: OrderTotals = {
   costAmount: "0",
   sellAmount: "0",
   profit: "0",
+  capitalAmount: "0",
+  businessProfit: "0",
 };
 
 /** Tổng: số đơn, số kiện, cân thực, tính phí, xuất hàng, giá gốc, giá bán, lợi nhuận */
 export function sumOrders(rows: OrderTotalsInput[]): OrderTotals {
   let packages = 0;
-  let aw = 0n, bw = 0n, sw = 0n, cost = 0n, sell = 0n;
+  let aw = 0n, bw = 0n, sw = 0n, cost = 0n, sell = 0n, cap = 0n, bp = 0n;
   for (const r of rows) {
     packages += Number(r.packageCount) || 0;
     aw += toScaled(r.actualWeight, 3);
@@ -63,6 +70,8 @@ export function sumOrders(rows: OrderTotalsInput[]): OrderTotals {
     sw += toScaled(r.shippedWeight, 3);
     cost += toScaled(r.costAmount, 2);
     sell += toScaled(r.sellAmount, 2);
+    cap += toScaled(r.capitalAmount, 2);
+    bp += toScaled(r.businessProfit, 2);
   }
   return {
     orders: rows.length,
@@ -73,6 +82,8 @@ export function sumOrders(rows: OrderTotalsInput[]): OrderTotals {
     costAmount: fromScaled(cost, 2),
     sellAmount: fromScaled(sell, 2),
     profit: fromScaled(sell - cost, 2),
+    capitalAmount: fromScaled(cap, 2),
+    businessProfit: fromScaled(bp, 2),
   };
 }
 

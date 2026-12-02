@@ -9,6 +9,8 @@ export interface DashboardFilter {
   granularity: "day" | "month";
   customerCode?: string;
   saleUserId?: string; // lọc theo Nhân viên Sale (hoặc phạm vi bắt buộc của SALE)
+  /** Vai trò không xem giá gốc (Sale): "cost" = giá vốn, "profit" = LN kinh doanh */
+  useCapital?: boolean;
 }
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -36,15 +38,17 @@ export async function getDashboard(f: DashboardFilter) {
       ? sql<string>`to_char(date_trunc('month', ${orders.pricingDate}), 'YYYY-MM')`
       : sql<string>`to_char(${orders.pricingDate}, 'YYYY-MM-DD')`;
 
+  const costCol = f.useCapital ? orders.capitalAmount : orders.costAmount;
+  const profitCol = f.useCapital ? orders.businessProfit : orders.profit;
   const money = {
     revenue: sql<string>`coalesce(sum(${orders.totalAmount}), 0)::text`,
-    cost: sql<string>`coalesce(sum(${orders.costAmount}), 0)::text`,
-    profit: sql<string>`coalesce(sum(${orders.profit}), 0)::text`,
+    cost: sql<string>`coalesce(sum(${costCol}), 0)::text`,
+    profit: sql<string>`coalesce(sum(${profitCol}), 0)::text`,
   };
 
   const billedWeight = sql<string>`coalesce(sum(${orders.billedWeight}), 0)::text`;
   // Lợi nhuận nhiều nhất lên đầu; bằng nhau thì doanh thu cao hơn trước
-  const byProfit = [sql`coalesce(sum(${orders.profit}), 0) desc`, sql`coalesce(sum(${orders.totalAmount}), 0) desc`];
+  const byProfit = [sql`coalesce(sum(${profitCol}), 0) desc`, sql`coalesce(sum(${orders.totalAmount}), 0) desc`];
 
   const [[totals], series, byCustomer, bySale, [billedDebt], [unbilledDebt]] = await Promise.all([
     db

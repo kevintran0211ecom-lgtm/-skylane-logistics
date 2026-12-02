@@ -32,6 +32,7 @@ export function OrderDetailForm({
   customers,
   editable,
   showMoney,
+  showCost = showMoney,
   editLocked,
   onDone,
 }: {
@@ -40,6 +41,8 @@ export function OrderDetailForm({
   customers: CustomerOption[];
   editable: OrderEditField[];
   showMoney: boolean;
+  /** Giá gốc & LN công ty (Admin / Kế toán); Sale chỉ thấy giá vốn & LN kinh doanh */
+  showCost?: boolean;
   editLocked: boolean;
   onDone: (message?: string) => void;
 }) {
@@ -49,6 +52,7 @@ export function OrderDetailForm({
   const [sell, setSell] = useState(""); // "" = tự tính
   const [unit, setUnit] = useState("");
   const [cost, setCost] = useState("");
+  const [capital, setCapital] = useState(""); // "" = tự tính (giá gốc + % tuyến)
   const [state, action, pending] = useActionState(updateOrderAction, null);
 
   useEffect(() => {
@@ -61,6 +65,7 @@ export function OrderDetailForm({
       setSell(sellOv ? money(d.sellAmount) : "");
       setUnit(sellOv ? money(unitPrice(d.sellAmount, d.billedWeight)) : "");
       setCost(d.manualOverrides.includes("cost_amount") ? money(d.costAmount) : "");
+      setCapital(d.capitalOverridden && d.capitalAmount !== null ? money(d.capitalAmount) : "");
     });
   }, [orderId]);
   useEffect(() => {
@@ -251,6 +256,7 @@ export function OrderDetailForm({
               }}
             />
           </Field>
+          {showCost && (
           <Field label={L.costAmount} htmlFor="od-cost" error={err.costAmount} hint={cost ? <span className="text-amber-700">Ghi đè thủ công</span> : `Tự tính: ${formatMoney(o.costAmount)}`}>
             <Input
               id="od-cost"
@@ -263,8 +269,10 @@ export function OrderDetailForm({
               onChange={(e) => setCost(formatThousands(e.target.value))}
             />
           </Field>
+          )}
+          {showCost && (
           <div className="grid content-start gap-1.5">
-            <span className="text-sm font-medium">Lợi nhuận</span>
+            <span className="text-sm font-medium">LN công ty</span>
             <span className={cn("flex h-9 items-center justify-end rounded-md border px-3 text-sm font-semibold tabular-nums", Number(o.profit) < 0 ? "text-destructive" : "text-emerald-700")}>
               {formatMoney(o.profit)}
             </span>
@@ -279,6 +287,35 @@ export function OrderDetailForm({
                 }}
               >
                 <RotateCcw className="size-3" /> Bỏ ghi đè, tự tính lại
+              </button>
+            )}
+          </div>
+          )}
+          <Field
+            label={L.capitalAmount}
+            htmlFor="od-capital"
+            error={err.capitalAmount}
+            hint={capital ? <span className="text-amber-700">Sửa tay</span> : o.capitalAmount === null ? "Chưa có giá gốc" : `Tự tính: ${formatMoney(o.capitalAmount)} (giá gốc + % tuyến)`}
+          >
+            <Input
+              id="od-capital"
+              name={name("capitalAmount")}
+              value={capital}
+              placeholder={o.capitalAmount === null ? "—" : formatMoney(o.capitalAmount)}
+              disabled={!can("capitalAmount")}
+              inputMode="numeric"
+              className="text-right tabular-nums"
+              onChange={(e) => setCapital(formatThousands(e.target.value))}
+            />
+          </Field>
+          <div className="grid content-start gap-1.5">
+            <span className="text-sm font-medium">{showCost ? "LN kinh doanh" : "Lợi nhuận kinh doanh"}</span>
+            <span className={cn("flex h-9 items-center justify-end rounded-md border px-3 text-sm font-semibold tabular-nums", Number(o.businessProfit) < 0 ? "text-destructive" : "text-emerald-700")}>
+              {o.businessProfit === null ? "—" : formatMoney(o.businessProfit)}
+            </span>
+            {capital && can("capitalAmount") && (
+              <button type="button" className="inline-flex items-center gap-1 text-xs text-primary hover:underline" onClick={() => setCapital("")}>
+                <RotateCcw className="size-3" /> Bỏ sửa tay, tự tính lại
               </button>
             )}
           </div>

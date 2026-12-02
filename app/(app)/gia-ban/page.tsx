@@ -10,6 +10,9 @@ import { formatMoney } from "@/lib/utils";
 import { requirePage } from "@/lib/auth/session";
 import { QuoteForm } from "../bao-gia/quote-form";
 import { getRouteAliases } from "@/lib/catalog/route-alias-server";
+import { can } from "@/lib/auth/permissions";
+import { capitalFromCost, markupFor } from "@/lib/pricing/capital";
+import { listMarkups } from "@/lib/pricing/capital-service";
 
 export const metadata = { title: "Tra cứu giá bán — SkyLane" };
 
@@ -26,26 +29,31 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
   const parsed = parseQuoteInput(sp, todaySaigon());
   const error = parsed.error ?? (parsed.input && !kh ? "Chọn khách hàng cần tra giá bán." : undefined);
   const input = error ? undefined : parsed.input;
+  // Admin / Kế toán: giá gốc, NCC, lợi nhuận công ty. Sale: giá vốn & LN kinh doanh. CSKH: chỉ giá bán.
+  const showCost = can(user.role, "money.cost");
+  const showBiz = !showCost && can(user.role, "reports.businessProfit");
+  const supplierCode = showCost ? input?.supplierCode : undefined;
 
   const routeLabel = (await getRouteAliases()).label; // giá bán: hiện tên tuyến khách thấy
-  const [res, customers, suppliers] = await Promise.all([
+  const [res, customers, suppliers, markups] = await Promise.all([
     input
       ? quoteSellForCustomer({
           customerCode: kh,
           iso2: input.iso2,
           date: input.date,
           packages: input.packages,
-          supplierCode: input.supplierCode,
+          supplierCode,
           serviceType: input.serviceType,
           saleScope: user.saleScope,
         })
       : null,
     listCustomerOptions(user.saleScope),
-    listSuppliers(),
+    showCost ? listSuppliers() : [],
+    showBiz ? listMarkups() : [],
   ]);
   const data = res && "result" in res ? res : null;
   const err = error ?? (res && "error" in res ? res.error : undefined);
-  const filterText = [input?.supplierCode && `NCC ${input.supplierCode}`, input?.serviceType && `dịch vụ ${input.serviceType}`].filter(Boolean).join(", ");
+  const filterText = [supplierCode && `NCC ${supplierCode}`, input?.serviceType && `dịch vụ ${input.serviceType}`].filter(Boolean).join(", ");
   const cheapest = data?.result.rows.find((r) => r.currency === "VND")?.sellAmount;
 
   return (
@@ -61,10 +69,13 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
           rows={packageRowsFromParams(sp.p)}
           suppliers={suppliers}
           customers={customers}
+          noSupplier={!showCost}
           autoFocus={!input}
         />
         <p className="mt-2 text-xs text-muted-foreground">
-          Hàng nhiều kiện: bấm “Kích thước thông tin”. Giá gốc và lợi nhuận lấy theo bảng giá gốc chung của chính tuyến đó (tuyến chỉ định = tuyến vận chuyển).
+          Hàng nhiều kiện: bấm “Kích thước thông tin”.
+          {showCost && " Giá gốc và lợi nhuận lấy theo bảng giá gốc chung của chính tuyến đó (tuyến chỉ định = tuyến vận chuyển)."}
+          {showBiz && " Giá vốn = giá gốc của tuyến + % nâng (làm tròn lên 1.000đ); Lợi nhuận kinh doanh = giá bán − giá vốn."}
         </p>
       </Card>
 
@@ -118,14 +129,18 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
                   <TH className="text-right">Cân tính phí</TH>
                   <TH className="text-right">Đơn giá TB/kg</TH>
                   <TH className="bg-primary/10 text-right text-primary">Giá bán</TH>
-                  <TH className="text-right">Giá gốc</TH>
-                  <TH className="text-right">Lợi nhuận</TH>
+                  {showCost && <TH className="text-right">Giá gốc</TH>}
+                  {showCost && <TH className="text-right">Lợi nhuận</TH>}
+                  {showBiz && <TH className="text-right">Giá vốn</TH>}
+                  {showBiz && <TH className="text-right">Lợi nhuận kinh doanh</TH>}
                 </TR>
               </THead>
               <TBody>
                 {data.result.rows.map((r, i) => {
                   const best = r.currency === "VND" && r.sellAmount === cheapest;
                   const loss = r.profit !== null && Number(r.profit) < 0;
+                  const capital = showBiz && r.costAmount !== null ? capitalFromCost(r.costAmount, markupFor(markups, r.routeCode, input.date)) : null;
+                  const biz = capital !== null ? Number(r.sellAmount) - capital : null;
                   return (
                     <TR key={r.routeCode} className={best ? "bg-emerald-50/60 dark:bg-emerald-950/20" : undefined}>
                       <TD className="text-muted-foreground tabular-nums">{i + 1}</TD>
@@ -133,7 +148,7 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
                         <span className="font-medium" title={routeLabel(r.routeCode) !== r.routeCode ? `Mã tuyến thật: ${r.routeCode}` : undefined}>
                           {routeLabel(r.routeCode)}
                         </span>
-                        {r.supplierCode && <span className="block text-xs text-muted-foreground">NCC: {r.supplierCode}</span>}
+                        {showCost && r.supplierCode && <span className="block text-xs text-muted-foreground">NCC: {r.supplierCode}</span>}
                       </TD>
                       <TD>
                         <Badge tone="info">{r.serviceType}</Badge>
@@ -158,9 +173,18 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
                         {r.currency === "USD" && <span className="ml-1 text-xs font-normal">USD</span>}
                         {best && <Badge tone="success" className="ml-2 align-middle">Rẻ nhất</Badge>}
                       </TD>
+                      {showBiz && (
+                        <TD className="text-right tabular-nums">
+                          {capital !== null ? formatMoney(capital, r.currency) : <span className="text-xs text-muted-foreground">Chưa có giá vốn</span>}
+                        </TD>
+                      )}
+                      {showBiz && <TD className={`text-right tabular-nums ${biz !== null && biz < 0 ? "font-semibold text-red-600" : ""}`}>{biz !== null ? formatMoney(biz, r.currency) : "–"}</TD>}
+                      {showCost && (
                       <TD className="text-right tabular-nums">
                         {r.costAmount !== null ? formatMoney(r.costAmount, r.currency) : <span className="text-xs text-muted-foreground">Chưa có giá gốc</span>}
                       </TD>
+                      )}
+                      {showCost && (
                       <TD className={`text-right tabular-nums ${loss ? "font-semibold text-red-600" : ""}`}>
                         {r.profit !== null ? (
                           <>
@@ -171,6 +195,7 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
                           "–"
                         )}
                       </TD>
+                      )}
                     </TR>
                   );
                 })}

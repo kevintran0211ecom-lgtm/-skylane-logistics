@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { FilePlus2, BadgeDollarSign, BookOpenText, FileSpreadsheet, History, Inbox, LayoutDashboard, Package, Receipt, Route, Scale, ShieldCheck, Tags, Users } from "lucide-react";
+import { Calculator, FilePlus2, BadgeDollarSign, Percent, TrendingUp, BookOpenText, FileSpreadsheet, History, Inbox, LayoutDashboard, Package, Receipt, Route, Scale, ShieldCheck, Tags, Users } from "lucide-react";
 import { can, ROUTE_PERMISSION, type Role } from "@/lib/auth/permissions";
 
 /** Menu nội bộ — dùng chung cho thanh bên và thanh tab */
@@ -11,6 +11,7 @@ export const NAV: { group: string; items: { href: string; label: string; icon: L
       { href: "/don-du-bao", label: "Đơn hàng dự báo", icon: Inbox },
       { href: "/don-hang", label: "Vận đơn", icon: Package },
       { href: "/bao-gia", label: "Tra cứu giá gốc", icon: Scale },
+      { href: "/tra-gia-von", label: "Tra cứu giá vốn", icon: Calculator },
       { href: "/gia-ban", label: "Tra cứu giá bán", icon: BadgeDollarSign },
     ],
   },
@@ -20,6 +21,7 @@ export const NAV: { group: string; items: { href: string; label: string; icon: L
       { href: "/bang-ke", label: "Bảng kê", icon: FileSpreadsheet },
       { href: "/bang-ke/tao", label: "Tạo bảng kê", icon: FilePlus2 },
       { href: "/doi-soat", label: "Đối soát thu tiền", icon: Receipt },
+      { href: "/loi-nhuan-kinh-doanh", label: "Lợi nhuận kinh doanh", icon: TrendingUp },
     ],
   },
   {
@@ -29,6 +31,7 @@ export const NAV: { group: string; items: { href: string; label: string; icon: L
       { href: "/nhom-gia", label: "Nhóm giá", icon: Tags },
       { href: "/tuyen", label: "Tuyến vận chuyển", icon: Route },
       { href: "/bang-gia", label: "Kho bảng giá", icon: BookOpenText },
+      { href: "/gia-von", label: "Giá vốn", icon: Percent },
       { href: "/nguoi-dung", label: "Người dùng & quyền", icon: ShieldCheck },
       { href: "/nhat-ky", label: "Nhật ký thao tác", icon: History },
     ],

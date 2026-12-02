@@ -23,6 +23,8 @@ type Props = {
   customers?: { code: string; name: string }[];
   /** Cổng khách hàng: ẩn ô Nhà cung cấp (thông tin nội bộ) và Ngày áp giá (luôn giá hôm nay) */
   hideSupplier?: boolean;
+  /** Vai trò không xem nhà cung cấp (Sale, CSKH): chỉ ẩn ô Nhà cung cấp */
+  noSupplier?: boolean;
   autoFocus: boolean;
 };
 
@@ -49,12 +51,33 @@ function totals(rows: QuotePackageRow[]) {
   return { pieces, kg: kgs.length ? sumDecimal(kgs) : "", cbm: cbms.length ? sumDecimal(cbms.map((c) => Number(c).toFixed(6)), 4) : "" };
 }
 
-export function QuoteForm({ defaults, rows: initialRows, suppliers, customers, hideSupplier, autoFocus }: Props) {
+export function QuoteForm({ defaults, rows: initialRows, suppliers, customers, hideSupplier, noSupplier, autoFocus }: Props) {
   const [open, setOpen] = useState(false);
   const [rows, setRows] = useState<QuotePackageRow[]>(initialRows.length ? initialRows : [emptyPackageRow()]);
   const active = rows.filter(filled);
   const t = useMemo(() => totals(rows), [rows]);
   const multi = active.length > 0;
+  const showSupplier = !hideSupplier && !noSupplier;
+  const [kg, setKg] = useState(defaults.kg);
+  const [cbm, setCbm] = useState(defaults.cbm);
+  // Đang có danh sách kiện: ô hiện tổng các kiện nhưng vẫn gõ được — gõ tay sẽ bỏ danh sách kiện để tra theo số nhập
+  const typeTotal = (which: "kg" | "cbm", v: string) => {
+    if (multi) {
+      setKg(which === "kg" ? v : t.kg ? fmt(t.kg) : "");
+      setCbm(which === "cbm" ? v : t.cbm ? fmt(t.cbm) : "");
+      setRows([emptyPackageRow()]);
+    } else (which === "kg" ? setKg : setCbm)(v);
+  };
+  const sumTitle = "Tổng của các kiện — gõ để nhập tay (bỏ danh sách kiện)";
+  const grid = customers
+    ? showSupplier
+      ? "xl:grid-cols-[220px_100px_120px_120px_auto_150px_110px_150px_auto]"
+      : "xl:grid-cols-[220px_100px_120px_120px_auto_110px_150px_auto]"
+    : hideSupplier
+      ? "lg:grid-cols-[100px_130px_130px_auto_120px_auto]"
+      : showSupplier
+        ? "lg:grid-cols-[100px_130px_130px_auto_160px_120px_150px_auto]"
+        : "lg:grid-cols-[100px_130px_130px_auto_120px_150px_auto]";
 
   const set = (i: number, k: keyof QuotePackageRow, v: string) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const remove = (i: number) => setRows((rs) => (rs.length > 1 ? rs.filter((_, j) => j !== i) : [emptyPackageRow()]));
@@ -69,13 +92,7 @@ export function QuoteForm({ defaults, rows: initialRows, suppliers, customers, h
   return (
     <>
       <form
-        className={
-          customers
-            ? "grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-[220px_100px_120px_120px_auto_150px_110px_150px_auto]"
-            : hideSupplier
-              ? "grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[100px_130px_130px_auto_120px_auto]"
-              : "grid items-end gap-3 sm:grid-cols-2 lg:grid-cols-[100px_130px_130px_auto_160px_120px_150px_auto]"
-        }
+        className={`grid items-end gap-3 sm:grid-cols-2 ${customers ? "lg:grid-cols-4 " : ""}${grid}`}
       >
         {customers && (
           <Field label="Khách hàng" htmlFor="kh">
@@ -95,23 +112,33 @@ export function QuoteForm({ defaults, rows: initialRows, suppliers, customers, h
           <Input id="to" name="to" defaultValue={defaults.to} placeholder="US" maxLength={2} required className="uppercase" autoFocus={autoFocus && !customers} />
         </Field>
         <Field label="Trọng lượng (kg)" htmlFor="kg">
-          {multi ? (
-            <Input id="kg" value={t.kg ? fmt(t.kg) : ""} readOnly className="bg-muted/60" title="Tổng cân thực các kiện" />
-          ) : (
-            <Input id="kg" name="kg" defaultValue={defaults.kg} inputMode="decimal" placeholder="1,5" />
-          )}
+          <Input
+            id="kg"
+            name={multi ? undefined : "kg"}
+            value={multi ? (t.kg ? fmt(t.kg) : "") : kg}
+            onChange={(e) => typeTotal("kg", e.target.value)}
+            inputMode="decimal"
+            placeholder="1,5"
+            className={multi ? "bg-muted/60" : undefined}
+            title={multi ? sumTitle : undefined}
+          />
         </Field>
         <Field label="Thể tích (CBM)" htmlFor="cbm">
-          {multi ? (
-            <Input id="cbm" value={t.cbm ? fmt(t.cbm) : ""} readOnly className="bg-muted/60" title="Tổng thể tích các kiện có kích thước" />
-          ) : (
-            <Input id="cbm" name="cbm" defaultValue={defaults.cbm} inputMode="decimal" placeholder="m³" />
-          )}
+          <Input
+            id="cbm"
+            name={multi ? undefined : "cbm"}
+            value={multi ? (t.cbm ? fmt(t.cbm) : "") : cbm}
+            onChange={(e) => typeTotal("cbm", e.target.value)}
+            inputMode="decimal"
+            placeholder="m³"
+            className={multi ? "bg-muted/60" : undefined}
+            title={multi ? sumTitle : undefined}
+          />
         </Field>
         <Button type="button" variant="outline" onClick={() => setOpen(true)} className={multi ? "border-primary text-primary" : undefined}>
           <Boxes /> Kích thước thông tin{multi && ` (${t.pieces} kiện)`}
         </Button>
-        {!hideSupplier && (
+        {showSupplier && (
           <Field label="Nhà cung cấp" htmlFor="ncc">
             <NativeSelect id="ncc" name="ncc" defaultValue={defaults.ncc}>
               <option value="">Tất cả</option>

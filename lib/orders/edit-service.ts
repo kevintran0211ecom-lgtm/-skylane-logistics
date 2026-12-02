@@ -44,6 +44,11 @@ export async function applyOrderEdit(tx: Tx, p: OrderEditPlan, user: { id: strin
     }
   }
   if (p.sellAmount !== undefined || p.costAmount !== undefined) set.manualOverrides = [...ov].sort();
+  // Giá vốn: số = sửa tay (giữ nguyên khi tính lại); trống = tự tính lại theo giá gốc + % tuyến (trigger DB, đơn chưa khóa)
+  if (p.capitalAmount !== undefined) {
+    set.capitalOverridden = p.capitalAmount !== null;
+    if (p.capitalAmount !== null) set.capitalAmount = p.capitalAmount;
+  }
 
   await tx.update(orders).set(set).where(eq(orders.id, p.id));
   if (p.packages) {

@@ -62,7 +62,7 @@ export function OrdersView(props: {
   customers: CustomerOption[];
   /** Gợi ý lọc nhanh: khách hàng (phạm vi được xem), tuyến chỉ định, điểm đến */
   quick: { customers: [string, string][]; routes: [string, string][]; iso2: [string, string][]; sales: [string, string][] };
-  perms: { showMoney: boolean; drafts: boolean; bulkFields: BulkField[]; editPackages: boolean; editLocked: boolean; editFields: OrderEditField[] };
+  perms: { showMoney: boolean; showCost: boolean; drafts: boolean; bulkFields: BulkField[]; editPackages: boolean; editLocked: boolean; editFields: OrderEditField[] };
   pendingDrafts: number;
 }) {
   const { perms, filter } = props;
@@ -113,6 +113,7 @@ export function OrdersView(props: {
   };
   const closeBox = useCallback(() => setBox(null), []);
   /** Cột sao chép được — khóa trùng id cột của bảng (DataTable gắn data-col) */
+  const bpLabel = perms.showCost ? "LN kinh doanh" : "Lợi nhuận kinh doanh";
   const copyCols = useMemo<CopyColumns<OrderRow>>(
     () => ({
       bill: { label: "Mã vận đơn", get: (o) => o.billCode },
@@ -135,13 +136,19 @@ export function OrdersView(props: {
       ...(perms.showMoney
         ? {
             sell: { label: "Giá bán", get: (o: OrderRow) => formatMoney(o.sellAmount) },
-            cost: { label: "Giá gốc", get: (o: OrderRow) => formatMoney(o.costAmount) },
-            profit: { label: "Lợi nhuận", get: (o: OrderRow) => formatMoney(o.profit) },
+            ...(perms.showCost
+              ? {
+                  cost: { label: "Giá gốc", get: (o: OrderRow) => formatMoney(o.costAmount) },
+                  profit: { label: "LN công ty", get: (o: OrderRow) => formatMoney(o.profit) },
+                }
+              : {}),
+            capital: { label: "Giá vốn", get: (o: OrderRow) => (o.capitalAmount === null ? "" : formatMoney(o.capitalAmount)) },
+            bprofit: { label: bpLabel, get: (o: OrderRow) => (o.businessProfit === null ? "" : formatMoney(o.businessProfit)) },
           }
         : {}),
       debt: { label: "Công nợ", get: (o) => o.debtStatus },
     }),
-    [perms.showMoney],
+    [perms.showMoney, perms.showCost, bpLabel],
   );
 
   const routeLabels = props.routeLabels;
@@ -232,6 +239,8 @@ export function OrdersView(props: {
                 </span>
               ),
             },
+            ...(perms.showCost
+              ? ([
             {
               id: "cost", header: "Giá gốc",
               meta: right("costAmount"),
@@ -243,9 +252,34 @@ export function OrdersView(props: {
               ),
             },
             {
-              id: "profit", header: "Lợi nhuận",
+              id: "profit", header: "LN công ty",
               meta: right("profit"),
               cell: ({ row: { original: o } }) => <span className={cn("font-medium tabular-nums", Number(o.profit) < 0 ? "text-destructive" : "text-emerald-700")}>{formatMoney(o.profit)}</span>,
+            },
+                ] satisfies ColumnDef<OrderRow, unknown>[])
+              : []),
+            {
+              id: "capital", header: "Giá vốn",
+              meta: right("capitalAmount"),
+              cell: ({ row: { original: o } }) =>
+                o.capitalAmount === null ? (
+                  <span className="text-muted-foreground">—</span>
+                ) : (
+                  <span className={cn("tabular-nums", o.capitalOverridden && "font-medium text-amber-700")} title={o.capitalOverridden ? "Giá vốn sửa tay" : undefined}>
+                    {formatMoney(o.capitalAmount)}
+                    {o.capitalOverridden && "*"}
+                  </span>
+                ),
+            },
+            {
+              id: "bprofit", header: bpLabel,
+              meta: right("businessProfit"),
+              cell: ({ row: { original: o } }) =>
+                o.businessProfit === null ? (
+                  <span className="text-muted-foreground">—</span>
+                ) : (
+                  <span className={cn("font-medium tabular-nums", Number(o.businessProfit) < 0 ? "text-destructive" : "text-emerald-700")}>{formatMoney(o.businessProfit)}</span>
+                ),
             },
           ] satisfies ColumnDef<OrderRow, unknown>[])
         : []),
@@ -276,7 +310,7 @@ export function OrdersView(props: {
           ] satisfies ColumnDef<OrderRow, unknown>[])
         : []),
     ];
-  }, [perms, routeLabels]);
+  }, [perms, routeLabels, bpLabel]);
 
   const selTotals = sumOrders(pickedRows);
   const filtered = !!(filter.q || filter.from || filter.to || filter.status || filter.cust || filter.asg || filter.iso2 || filter.sale);
@@ -412,6 +446,7 @@ export function OrdersView(props: {
         total={props.total}
         selectedIds={selectedIds}
         showMoney={perms.showMoney}
+        showCost={perms.showCost}
       />
 
       <ExcelEditDialog open={dialog === "excel"} onOpenChange={(v) => setDialog(v ? "excel" : null)} filter={filter} total={props.total} selectedIds={selectedIds} />
@@ -432,8 +467,8 @@ export function OrdersView(props: {
         }}
         footer={
           <div className="space-y-1 rounded-lg border bg-muted/40 px-3 py-2 text-xs">
-            {pickedRows.length > 0 && <TotalsLine label="Đã chọn" t={selTotals} money={perms.showMoney} />}
-            <TotalsLine label={filtered ? "Tổng theo bộ lọc" : "Tổng tất cả"} t={props.totals} money={perms.showMoney} strong />
+            {pickedRows.length > 0 && <TotalsLine label="Đã chọn" t={selTotals} money={perms.showMoney} cost={perms.showCost} />}
+            <TotalsLine label={filtered ? "Tổng theo bộ lọc" : "Tổng tất cả"} t={props.totals} money={perms.showMoney} cost={perms.showCost} strong />
           </div>
         }
       />
@@ -470,6 +505,7 @@ export function OrdersView(props: {
             customers={props.customers}
             editable={perms.editFields}
             showMoney={perms.showMoney}
+            showCost={perms.showCost}
             editLocked={perms.editLocked}
             onDone={(msg) => {
               setDetailOf(null);
@@ -503,7 +539,7 @@ export function OrdersView(props: {
   );
 }
 
-function TotalsLine({ label, t, money, strong }: { label: string; t: OrderTotals; money: boolean; strong?: boolean }) {
+function TotalsLine({ label, t, money, cost, strong }: { label: string; t: OrderTotals; money: boolean; cost: boolean; strong?: boolean }) {
   const item = (k: string, v: string, tone?: string) => (
     <span className="whitespace-nowrap">
       {k}: <b className={cn("tabular-nums", tone ?? "text-foreground")}>{v}</b>
@@ -517,9 +553,11 @@ function TotalsLine({ label, t, money, strong }: { label: string; t: OrderTotals
       {item("Cân thực", formatKg(t.actualWeight) || "0")}
       {item("Tính phí", formatKg(t.billedWeight) || "0")}
       {item("Xuất hàng", formatKg(t.shippedWeight) || "0")}
-      {money && item("Giá gốc", formatMoney(t.costAmount))}
+      {money && cost && item("Giá gốc", formatMoney(t.costAmount))}
       {money && item("Giá bán", formatMoney(t.sellAmount))}
-      {money && item("Lợi nhuận", formatMoney(t.profit), Number(t.profit) < 0 ? "text-destructive" : "text-emerald-700")}
+      {money && cost && item("LN công ty", formatMoney(t.profit), Number(t.profit) < 0 ? "text-destructive" : "text-emerald-700")}
+      {money && item("Giá vốn", formatMoney(t.capitalAmount))}
+      {money && item(cost ? "LN kinh doanh" : "Lợi nhuận kinh doanh", formatMoney(t.businessProfit), Number(t.businessProfit) < 0 ? "text-destructive" : "text-emerald-700")}
     </div>
   );
 }

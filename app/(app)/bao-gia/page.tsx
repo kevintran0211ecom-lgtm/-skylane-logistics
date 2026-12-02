@@ -14,7 +14,7 @@ export const metadata = { title: "Tra cứu báo giá tuyến gốc — SkyLane"
 const todaySaigon = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Saigon" }).format(new Date());
 
 export default async function CostQuotePage({ searchParams }: { searchParams: Promise<QuoteSearchParams> }) {
-  await requirePage("quote.view");
+  await requirePage("quote.cost");
   const sp = await searchParams;
   const { input, error } = parseQuoteInput(sp, todaySaigon());
   const [result, suppliers] = await Promise.all([

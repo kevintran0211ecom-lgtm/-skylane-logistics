@@ -220,6 +220,10 @@ export const orders = pgTable("orders", {
   costAmount: numeric("cost_amount", { precision: 18, scale: 2 }).notNull().default("0"),
   totalAmount: numeric("total_amount", { precision: 18, scale: 2 }).generatedAlwaysAs(sql`sell_amount + surcharge_amount`),
   profit: numeric("profit", { precision: 18, scale: 2 }).generatedAlwaysAs(sql`sell_amount + surcharge_amount - cost_amount`),
+  /** Giá vốn = giá gốc × (1 + % tuyến giá gốc), làm tròn lên 1.000đ — trigger orders_set_capital (migration 015) */
+  capitalAmount: numeric("capital_amount", { precision: 18, scale: 2 }),
+  capitalOverridden: boolean("capital_overridden").notNull().default(false),
+  businessProfit: numeric("business_profit", { precision: 18, scale: 2 }).generatedAlwaysAs(sql`sell_amount + surcharge_amount - capital_amount`),
   sellVersionId: bigint("sell_version_id", { mode: "number" }).references(() => pricingVersions.id, { onDelete: "set null" }),
   costVersionId: bigint("cost_version_id", { mode: "number" }).references(() => pricingVersions.id, { onDelete: "set null" }),
   manualOverrides: text("manual_overrides").array().notNull().default(sql`'{}'::text[]`),
@@ -323,6 +327,16 @@ export const statementItems = pgTable("statement_items", {
 
 // --- Phiếu thu ---------------------------------------------------------------
 export const paymentMethod = pgEnum("payment_method", ["CHUYEN_KHOAN", "TIEN_MAT", "KHAC"]);
+
+/** % nâng giá vốn theo tuyến giá gốc, theo khoảng hiệu lực — xem lib/pricing/capital.ts, migration 015 */
+export const capitalMarkups = pgTable("capital_markups", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  routeCode: text("route_code").notNull().references(() => routes.routeCode, { onUpdate: "cascade", onDelete: "cascade" }),
+  pct: numeric("pct", { precision: 7, scale: 2 }).notNull(),
+  effectiveFrom: date("effective_from").notNull(),
+  effectiveTo: date("effective_to"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+});
 
 /** Danh mục tài khoản nhận tiền (unique theo lower(btrim(name)) — xem migration 009) */
 export const receiveAccounts = pgTable("receive_accounts", {

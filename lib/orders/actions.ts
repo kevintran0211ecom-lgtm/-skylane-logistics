@@ -139,8 +139,9 @@ export async function getOrderDetailAction(id: number): Promise<{ ok: true; data
   if (!g.ok) return g;
   const d = await getOrderDetail(id);
   if (!d || (g.user.saleScope && d.saleUserId !== g.user.saleScope)) return { ok: false, error: "Không tìm thấy vận đơn." };
-  // Kho không thấy tiền: loại ở server
-  if (!can(g.user.role, "orders.viewMoney")) return { ok: true, data: { ...d, sellAmount: "", costAmount: "", profit: "" } };
+  // Kho / CSKH không thấy tiền; Sale không thấy giá gốc & LN công ty — loại ở server
+  if (!can(g.user.role, "orders.viewMoney")) return { ok: true, data: { ...d, sellAmount: "", costAmount: "", profit: "", capitalAmount: null, businessProfit: null } };
+  if (!can(g.user.role, "money.cost")) return { ok: true, data: { ...d, costAmount: "", profit: "" } };
   return { ok: true, data: d };
 }
 

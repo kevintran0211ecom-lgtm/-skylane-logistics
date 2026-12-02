@@ -24,7 +24,7 @@ export async function POST(req: Request) {
   const fd = await req.formData();
   const get = (k: string) => (typeof fd.get(k) === "string" ? String(fd.get(k)) : undefined);
   const showMoney = can(user.role, "orders.viewMoney");
-  const cols = resolveColumns((get("cols") ?? "").split(","), showMoney);
+  const cols = resolveColumns((get("cols") ?? "").split(","), showMoney, can(user.role, "money.cost"));
   if (cols.length === 0) return new Response("Chưa chọn cột nào để xuất.", { status: 400 });
   const ids = get("ids")
     ? get("ids")!.split(",").map(Number).filter((n) => Number.isInteger(n) && n > 0).slice(0, MAX_ROWS)
