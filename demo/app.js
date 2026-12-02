@@ -1643,7 +1643,7 @@ function vDrafts() {
 const qpFilled = (r) => !!(r.kg.trim() || r.l.trim() || r.w.trim() || r.h.trim());
 function runQuote() {
   const q = ui.quote;
-  const { input, error } = QI.parseQuoteInput({ to: q.to, kg: q.kg, cbm: q.cbm, ncc: q.ncc, dv: q.dv, date: q.date, p: q.rows.filter(qpFilled).map(QI.encodePackageRow) }, today());
+  const { input, error } = QI.parseQuoteInput({ to: q.to, kg: q.kg, cbm: q.cbm, ncc: seeCost() ? q.ncc : "", dv: q.dv, date: q.date, p: q.rows.filter(qpFilled).map(QI.encodePackageRow) }, today());
   if (error || !input) return { error: error || "Nhập điểm đến và trọng lượng." };
   const rows = [], na = [];
   for (const r of S.routes) {
@@ -1698,14 +1698,15 @@ function quoteFormHtml(withCustomer, portal = false) {
   const inp = (k, label, ph, extra = "") => `<label class="f"><span>${label}</span><input class="inp" data-q="${k}" value="${esc(q[k])}" placeholder="${ph}" ${extra}></label>`;
   const ro = (label, v, title) => `<label class="f"><span>${label}</span><input class="inp" value="${esc(v)}" readonly style="background:var(--soft)" title="${title}"></label>`;
   const sel = (k, label, opts) => `<label class="f"><span>${label}</span><select class="inp" data-q="${k}"><option value="">Tất cả</option>${opts.map((o) => `<option ${o === q[k] ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>`;
-  const custs = S.customers.filter((c) => inScope(c.code) && isOn(c));
-  return `<div class="card mb-4 grid items-end gap-3 p-4 sm:grid-cols-3 ${withCustomer ? "xl:grid-cols-[210px_100px_120px_120px_auto_140px_100px_150px_auto]" : "lg:grid-cols-[100px_130px_130px_auto_150px_110px_150px_auto]"}">
+  const custs = S.customers.filter((c) => inScope(c.code) && isOn(c)), ncc = !portal && seeCost();
+  const cols = (withCustomer ? ["210px", "100px", "120px", "120px", "auto", ncc && "140px", "100px", !portal && "150px", "auto"] : ["100px", "130px", "130px", "auto", ncc && "150px", "110px", !portal && "150px", "auto"]).filter(Boolean).join("_");
+  return `<div class="card mb-4 grid items-end gap-3 p-4 sm:grid-cols-3 ${withCustomer ? "xl" : "lg"}:grid-cols-[${cols}]">
     ${withCustomer ? `<label class="f"><span>Khách hàng</span><select class="inp" data-q="kh"><option value="">Chọn khách hàng…</option>${custs.map((c) => `<option value="${c.code}" ${c.code === q.kh ? "selected" : ""}>${c.code} — ${esc(c.name)}</option>`).join("")}</select></label>` : ""}
     ${inp("to", "Điểm đến (ISO2)", "US", 'maxlength="2"')}
     ${multi ? ro("Trọng lượng (kg)", t.kg, "Tổng cân thực các kiện") : inp("kg", "Trọng lượng (kg)", "1,5")}
     ${multi ? ro("Thể tích (CBM)", t.cbm, "Tổng thể tích các kiện có kích thước") : inp("cbm", "Thể tích (CBM)", "m³")}
     <button class="btn o" data-a="qp-open" ${multi ? 'style="border-color:var(--accent);color:var(--accent)"' : ""}>📦 Kích thước thông tin${multi ? ` (${t.pieces} kiện)` : ""}</button>
-    ${portal || !seeCost() ? "" : sel("ncc", "Nhà cung cấp", sups)}${sel("dv", "Dịch vụ", QI.QUOTE_SERVICE_TYPES)}
+    ${!ncc ? "" : sel("ncc", "Nhà cung cấp", sups)}${sel("dv", "Dịch vụ", QI.QUOTE_SERVICE_TYPES)}
     ${portal ? "" : `<label class="f"><span>Ngày áp giá</span><input class="inp" type="date" data-q="date" value="${q.date}"></label>`}
     <button class="btn" data-a="quote-run">Tra cứu</button>
   </div>`;
@@ -1866,7 +1867,7 @@ function runSellQuote() {
   if (!q.kh) return { error: "Chọn khách hàng cần tra giá bán." };
   const c = cust(q.kh);
   if (!c || !inScope(c.code)) return { error: `Không tìm thấy khách hàng ${q.kh}.` };
-  const { input, error } = QI.parseQuoteInput({ to: q.to, kg: q.kg, cbm: q.cbm, ncc: q.ncc, dv: q.dv, date: q.date, p: q.rows.filter(qpFilled).map(QI.encodePackageRow) }, today());
+  const { input, error } = QI.parseQuoteInput({ to: q.to, kg: q.kg, cbm: q.cbm, ncc: seeCost() ? q.ncc : "", dv: q.dv, date: q.date, p: q.rows.filter(qpFilled).map(QI.encodePackageRow) }, today());
   if (error || !input) return { error: error || "Nhập điểm đến và trọng lượng." };
   const g = S.groups.find((x) => x.code === c.group);
   const routes = S.routes.filter((r) => isOn(r) && (!input.supplierCode || (r.supplier || "").toUpperCase() === input.supplierCode) && (!input.serviceType || r.service === input.serviceType)).map((r) => ({ routeCode: r.code, supplierCode: r.supplier || null }));
@@ -1879,18 +1880,25 @@ function vSellQuote() {
   const inpt = res && !res.error ? res.input : null;
   const ft = inpt ? [inpt.supplierCode && `NCC ${inpt.supplierCode}`, inpt.serviceType && `dịch vụ ${inpt.serviceType}`].filter(Boolean).join(", ") : "";
   const miss = res && !res.error ? res.unavailable.length + res.noSellPrice.length : 0;
+  // Sale: thay Giá gốc/Lợi nhuận bằng Giá vốn/Lợi nhuận kinh doanh (giá vốn = giá gốc tuyến + % nâng, làm tròn lên 1.000đ)
+  const bizCols = !can("quote.cost") && can("reports.businessProfit");
+  const bizCells = (x) => {
+    if (x.costAmount === null) return '<td class="num"><span class="text-xs muted">Chưa có giá vốn</span></td><td class="num">–</td></tr>';
+    const cap = CAP.capitalFromCost(x.costAmount, CAP.markupFor(S.capMarkups, x.routeCode, inpt.date)), bp = Number(x.sellAmount) - cap;
+    return `<td class="num">${money(cap)}</td><td class="num" ${bp < 0 ? 'style="color:#dc2626;font-weight:600"' : ""}>${money(bp)}</td></tr>`;
+  };
   return head("Tra cứu giá bán", "Giá bán đã nhập cho khách hàng trên mọi tuyến — áp đúng thứ tự giá riêng khách → bảng giá nhóm → giá chung và % điều chỉnh, như khi lên vận đơn.") + `
   ${quoteFormHtml(true)}
   ${!res ? "" : res.error ? `<div class="card p-3" style="color:#dc2626">${esc(res.error)}</div>` : `
   <div class="card mb-3 flex flex-wrap gap-x-6 gap-y-1 p-3 text-sm"><span><b>${res.c.code}</b> — ${esc(res.c.name)}</span><span class="muted">Nhóm giá: <span style="color:var(--ink)">${res.g ? `${esc(res.g.name)} (${pctL(res.g.adjust)} so với giá chung)` : "Bảng giá chung"}</span></span><span class="muted">% riêng của khách: <span style="color:var(--ink)">${pctL(res.c.adjust)}</span></span></div>
   <p class="mb-2 text-sm"><b>${res.rows.length} tuyến có giá bán</b> <span class="muted">→ ${inpt.iso2} · ${inpt.pieces} kiện · ${kg(inpt.totalActual)} kg${inpt.totalCbm ? ` · ${Number(inpt.totalCbm).toLocaleString("vi-VN", { maximumFractionDigits: 4 })} m³` : ""} · áp giá ngày ${V.viDate(inpt.date)}${ft ? ` · lọc ${ft}` : ""}</span></p>
-  <div class="card scroll"><table class="t"><thead><tr><th>#</th><th>Tuyến</th><th>Dịch vụ</th><th>Nguồn giá</th><th class="num">Cân tính phí</th><th class="num">Đơn giá TB/kg</th><th class="num" style="background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--brand)">Giá bán</th>${can("quote.cost") ? '<th class="num">Giá gốc</th><th class="num">Lợi nhuận</th>' : ""}</tr></thead><tbody>
+  <div class="card scroll"><table class="t"><thead><tr><th>#</th><th>Tuyến</th><th>Dịch vụ</th><th>Nguồn giá</th><th class="num">Cân tính phí</th><th class="num">Đơn giá TB/kg</th><th class="num" style="background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--brand)">Giá bán</th>${can("quote.cost") ? '<th class="num">Giá gốc</th><th class="num">Lợi nhuận</th>' : bizCols ? '<th class="num">Giá vốn</th><th class="num">Lợi nhuận kinh doanh</th>' : ""}</tr></thead><tbody>
   ${res.rows.map((x, i) => `<tr ${i === 0 ? 'style="background:color-mix(in srgb,#10b981 10%,transparent)"' : ""}><td class="muted">${i + 1}</td><td><b title="${custRoute(x.routeCode) !== x.routeCode ? `Mã tuyến thật: ${esc(x.routeCode)}` : ""}">${esc(custRoute(x.routeCode))}</b>${seeCost() ? `<div class="text-xs muted">NCC: ${esc(x.supplierCode || "—")}</div>` : ""}</td><td>${badge(x.serviceType, "info")}</td>
     <td>${SQ.SCOPE_LABEL[x.scope]}${Number(x.adjustPct) ? `<div class="text-xs muted">đã áp ${pctL(x.adjustPct)}</div>` : ""}</td>
     <td class="num"><b>${kg(x.chargeableWeight)} kg</b>${Number(x.totalVolumetric) ? `<div class="text-xs muted">quy đổi ${kg(x.totalVolumetric)}</div>` : ""}</td>
     <td class="num">${x.avgUnitPrice ? money(x.avgUnitPrice) : "–"}</td>
     <td class="num text-base font-semibold" style="background:color-mix(in srgb,var(--accent) 7%,transparent);color:var(--brand)">${money(x.sellAmount)} ${i === 0 ? badge("Rẻ nhất", "ok") : ""}</td>
-    ${!can("quote.cost") ? "</tr>" : `<td class="num">${x.costAmount !== null ? money(x.costAmount) : '<span class="text-xs muted">Chưa có giá gốc</span>'}</td>
+    ${bizCols ? bizCells(x) : !can("quote.cost") ? "</tr>" : `<td class="num">${x.costAmount !== null ? money(x.costAmount) : '<span class="text-xs muted">Chưa có giá gốc</span>'}</td>
     <td class="num" ${x.profit !== null && Number(x.profit) < 0 ? 'style="color:#dc2626;font-weight:600"' : ""}>${x.profit !== null ? `${money(x.profit)}${x.marginPct !== null ? `<div class="text-xs muted">${Number(x.marginPct).toLocaleString("vi-VN")}%</div>` : ""}` : "–"}</td></tr>`}`).join("") || `<tr><td colspan="9" class="py-6 text-center muted">Không có tuyến nào${ft ? ` (${ft})` : ""} có giá bán tới ${inpt.iso2} cho khách ${res.c.code}.</td></tr>`}
   </tbody></table></div>
   ${miss ? `<details class="mt-2 text-sm"><summary class="cursor-pointer muted">${miss} tuyến không có giá bán phù hợp</summary><ul class="mt-1 list-disc pl-5 text-xs muted">${res.unavailable.map((u) => `<li><b>${esc(u.routeCode)}</b>: ${esc(u.reason)}</li>`).join("")}${res.noSellPrice.length ? `<li>Chưa có bảng giá bán hiệu lực: <b>${res.noSellPrice.map(esc).join(", ")}</b></li>` : ""}</ul></details>` : ""}`}
