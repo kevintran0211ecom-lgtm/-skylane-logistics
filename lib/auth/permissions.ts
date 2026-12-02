@@ -5,7 +5,8 @@
  *  ADMIN   : toàn quyền, gồm mở khóa & sửa đơn đã khóa giá, quản lý người dùng/danh mục/bảng giá.
  *  KE_TOAN : bảng kê, đối soát thu tiền, công nợ; sửa / mở khóa đơn đã khóa giá.
  *  KHO     : xem đơn, nhập/sửa kích thước, cân nặng, trạng thái kho, tuyến chỉ định — KHÔNG thấy tiền.
- *  SALE    : chỉ xem đơn, báo giá, công nợ của khách hàng mình phụ trách.
+ *  SALE    : chỉ xem đơn, báo giá, công nợ, đơn hàng dự báo của khách hàng mình phụ trách; thấy GIÁ VỐN &
+ *            LỢI NHUẬN KINH DOANH (giá bán − giá vốn) — KHÔNG thấy giá gốc, nhà cung cấp, lợi nhuận công ty.
  *  CSKH    : chăm sóc khách hàng — nhận/xác nhận đơn, theo dõi vận đơn (trạng thái, tracking, người nhận,
  *            hải quan, ghi chú), tra giá bán, xem công nợ & quản lý tài khoản cổng khách; KHÔNG thấy giá gốc / lợi nhuận.
  */
@@ -22,10 +23,14 @@ export const ROLE_LABEL: Record<Role, string> = {
 const MATRIX = {
   "dashboard.view": ["ADMIN", "KE_TOAN", "SALE"],
   "orders.view": ["ADMIN", "KE_TOAN", "KHO", "SALE", "CSKH"],
-  "orders.viewMoney": ["ADMIN", "KE_TOAN", "SALE"], // giá bán, giá gốc, lợi nhuận
+  "orders.viewMoney": ["ADMIN", "KE_TOAN", "SALE"], // giá bán, giá vốn, lợi nhuận kinh doanh
+  "money.cost": ["ADMIN", "KE_TOAN"], // giá gốc (thực trả NCC), nhà cung cấp, lợi nhuận công ty — xem lib/pricing/capital.ts
+  "capital.override": ["ADMIN", "KE_TOAN"], // sửa tay giá vốn từng đơn
+  "reports.businessProfit": ["ADMIN", "KE_TOAN", "SALE"], // báo cáo LN kinh doanh theo Sale (Sale: chỉ mình)
   // Đơn hàng dự báo: nhận đơn (nhập tay / Excel / Google Sheet), xác nhận → Vận đơn
-  "drafts.view": ["ADMIN", "KE_TOAN", "KHO", "CSKH"],
-  "drafts.manage": ["ADMIN", "KE_TOAN", "CSKH"],
+  "drafts.view": ["ADMIN", "KE_TOAN", "KHO", "CSKH", "SALE"], // Sale: chỉ khách mình
+  "drafts.create": ["ADMIN", "KE_TOAN", "CSKH", "SALE"], // nhập tay / Excel / Google Sheet
+  "drafts.manage": ["ADMIN", "KE_TOAN", "CSKH"], // xác nhận → Vận đơn, loại, sửa
   "orders.bulkEdit": ["ADMIN", "KE_TOAN", "KHO", "CSKH"], // KHO bị giới hạn trường — xem BULK_FIELDS_BY_ROLE
   "orders.editPackages": ["ADMIN", "KE_TOAN", "KHO"], // kích thước & cân từng kiện
   "orders.editLocked": ["ADMIN", "KE_TOAN"], // sửa đơn đã khóa giá
@@ -35,7 +40,8 @@ const MATRIX = {
   "receipts.view": ["ADMIN", "KE_TOAN", "SALE", "CSKH"],
   "receipts.manage": ["ADMIN", "KE_TOAN"],
   "quote.view": ["ADMIN", "KE_TOAN", "SALE", "CSKH"], // tra giá bán theo khách
-  "quote.cost": ["ADMIN", "KE_TOAN", "SALE"], // tra cứu giá gốc NCC
+  "quote.cost": ["ADMIN", "KE_TOAN"], // tra cứu giá gốc NCC
+  "quote.capital": ["ADMIN", "KE_TOAN", "SALE", "CSKH"], // tra cứu giá vốn (giá gốc + % theo tuyến, không NCC)
   "catalog.view": ["ADMIN", "KE_TOAN", "CSKH"],
   "catalog.manage": ["ADMIN"],
   "pricing.view": ["ADMIN", "KE_TOAN"],
@@ -87,6 +93,9 @@ export const ROUTE_PERMISSION: Record<string, Permission> = {
   "/bang-ke/tao": "statements.manage",
   "/doi-soat": "receipts.view",
   "/bao-gia": "quote.cost",
+  "/tra-gia-von": "quote.capital",
+  "/gia-von": "pricing.view",
+  "/loi-nhuan-kinh-doanh": "reports.businessProfit",
   "/gia-ban": "quote.view",
   "/nguoi-dung": "users.manage",
   "/nhat-ky": "logs.view",

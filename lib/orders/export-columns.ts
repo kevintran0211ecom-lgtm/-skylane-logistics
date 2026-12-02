@@ -38,6 +38,10 @@ export interface ExportOrder {
   totalAmount: string;
   costAmount: string;
   profit: string;
+  /** Giá vốn = giá gốc + % theo tuyến (lib/pricing/capital.ts) — Sale thấy thay giá gốc */
+  capitalAmount?: string | null;
+  /** LN kinh doanh = giá bán − giá vốn */
+  businessProfit?: string | null;
   priceLocked: boolean;
   senderName: string | null;
   receiverName: string | null;
@@ -62,6 +66,7 @@ export interface ExportColumn {
   label: string;
   type: ColumnType;
   money?: boolean; // chỉ vai trò được xem tiền
+  cost?: boolean; // giá gốc / LN công ty — chỉ Admin, Kế toán (money.cost)
   width?: number;
   get: (o: ExportOrder) => string | number | boolean | null;
 }
@@ -87,7 +92,7 @@ export const EXPORT_COLUMNS: ExportColumn[] = [
   col("trackingNumber", "Mã tracking", "text", { width: 20 }),
   col("routeCode", "Tuyến vận chuyển", "text", { width: 16 }),
   col("assignedRouteCode", "Tuyến chỉ định", "text", { width: 16 }),
-  col("supplierCode", "Nhà cung cấp", "text"),
+  col("supplierCode", "Nhà cung cấp", "text", { cost: true }), // Sale không thấy NCC
   col("serviceType", "Dịch vụ", "text", { width: 9 }),
   col("destinationIso2", "Điểm đến", "text", { width: 9 }),
   col("status", "Trạng thái", "text", { width: 14 }),
@@ -100,8 +105,10 @@ export const EXPORT_COLUMNS: ExportColumn[] = [
   col("sellAmount", "Giá bán", "money", { money: true }),
   col("surchargeAmount", "Phụ phí", "money", { money: true }),
   col("totalAmount", "Thành tiền", "money", { money: true }),
-  col("costAmount", "Giá gốc", "money", { money: true }),
-  col("profit", "Lợi nhuận", "money", { money: true }),
+  col("capitalAmount", "Giá vốn", "money", { money: true }),
+  col("businessProfit", "Lợi nhuận kinh doanh", "money", { money: true }),
+  col("costAmount", "Giá gốc", "money", { money: true, cost: true }),
+  col("profit", "LN công ty", "money", { money: true, cost: true }),
   col("debtStatus", "Công nợ", "text", { width: 16 }),
   col("priceLocked", "Đã khóa giá", "bool", { width: 10 }),
   col("senderName", "Người gửi", "text", { width: 18 }),
@@ -126,18 +133,19 @@ const BY_KEY = new Map(EXPORT_COLUMNS.map((c) => [c.key, c]));
 export const VISIBLE_COLUMNS = [
   "billCode", "trackingNumber", "customerCode", "customerName", "saleName", "routeCode", "assignedRouteCode", "destinationIso2", "status",
   "pricingDate", "exportedAt", "packageCount", "actualWeight", "volumetricWeight", "billedWeight", "shippedWeight",
-  "sellAmount", "costAmount", "profit", "debtStatus",
+  "sellAmount", "capitalAmount", "costAmount", "businessProfit", "profit", "debtStatus",
 ];
 
-export const exportColumnsFor = (showMoney: boolean) => EXPORT_COLUMNS.filter((c) => showMoney || !c.money);
+/** showCost = false (Sale): bỏ giá gốc / LN công ty, vẫn có giá vốn / LN kinh doanh */
+export const exportColumnsFor = (showMoney: boolean, showCost = showMoney) => EXPORT_COLUMNS.filter((c) => (showMoney || !c.money) && (showCost || !c.cost));
 
 /** Giữ các key hợp lệ (đúng quyền), bỏ trùng, giữ thứ tự. */
-export function resolveColumns(keys: string[], showMoney: boolean): ExportColumn[] {
+export function resolveColumns(keys: string[], showMoney: boolean, showCost = showMoney): ExportColumn[] {
   const seen = new Set<string>();
   const out: ExportColumn[] = [];
   for (const k of keys) {
     const c = BY_KEY.get(k);
-    if (!c || seen.has(k) || (c.money && !showMoney)) continue;
+    if (!c || seen.has(k) || (c.money && !showMoney) || (c.cost && !showCost)) continue;
     seen.add(k);
     out.push(c);
   }

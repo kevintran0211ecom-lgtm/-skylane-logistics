@@ -3,7 +3,7 @@
 // Module thật của dự án (biên dịch từ lib/*.ts)
 // =============================================================================
 const E = __M.engine, IX = __M.importExcel, V = __M.versioning, IP = __M.importParse, SF = __M.statementFmt, RF = __M.receiptFmt, P = __M.permissions;
-const SL = __M.search, TT = __M.totals, ED = __M.edit, XL = __M.excelLayout, PT = __M.priceTemplate, OT = __M.orderTemplate, GT = __M.groupTable, RS = __M.repriceSummary, QI = __M.quoteInput, SQ = __M.sellQuote, OX = __M.orderExport, QR = __M.portalRules, XE = __M.excelEdit, ZP = __M.zip, PE = __M.priceEdit, RAL = __M.routeAlias;
+const SL = __M.search, TT = __M.totals, ED = __M.edit, XL = __M.excelLayout, PT = __M.priceTemplate, OT = __M.orderTemplate, GT = __M.groupTable, RS = __M.repriceSummary, QI = __M.quoteInput, SQ = __M.sellQuote, OX = __M.orderExport, QR = __M.portalRules, XE = __M.excelEdit, ZP = __M.zip, PE = __M.priceEdit, RAL = __M.routeAlias, CAP = __M.capital;
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -301,6 +301,7 @@ function reprice(S, o, cat = catalogOf(S)) {
     }
   }
   Object.assign(o, { actual: r.billed.totalActual, vol: r.billed.totalVolumetric, billed: r.billed.weight, shipped: r.shipped.weight, sell: r.billed.amount, cost: r.shipped.amount });
+  setCapital(S, o);
   if (!keep) {
     if (!r.billed.amountOverridden) { o.sellV = r.billed.versionId; o.sellScope = r.billed.scope; }
     if (!r.shipped.amountOverridden) o.costV = r.shipped.versionId;
@@ -308,6 +309,19 @@ function reprice(S, o, cat = catalogOf(S)) {
   return true;
 }
 
+/** Giá vốn = giá gốc × (1 + % của tuyến giá gốc tại ngày tính giá), làm tròn lên 1.000đ — sửa tay (capitalOv) thì giữ */
+function setCapital(S, o) {
+  if (o.capitalOv) return;
+  const pct = CAP.markupFor(S.capMarkups || [], o.assigned || o.route, pd(o));
+  o.capital = CAP.capitalFromCost(o.cost, pct);
+  o.capitalPct = pct;
+}
+/** Quyền tiền: Admin / Kế toán thấy giá gốc & LN công ty; Sale chỉ giá vốn & LN kinh doanh */
+const seeCost = () => can("money.cost");
+const bprofitOf = (o) => CAP.businessProfit(o.sell, o.capital);
+const BP_LABEL = () => (seeCost() ? "LN kinh doanh" : "Lợi nhuận kinh doanh");
+const capCell = (o) => o.capital == null ? '<span class="muted">—</span>' : `<span class="num ${o.capitalOv ? "font-semibold" : ""}" ${o.capitalOv ? 'style="color:#b45309" title="Giá vốn sửa tay"' : `title="Giá gốc + ${o.capitalPct ?? 0}% (tuyến ${esc(o.assigned || o.route)}), làm tròn lên 1.000đ"`}>${money(o.capital)}</span>`;
+const pnum = (v) => v == null ? '<span class="muted">—</span>' : `<b style="color:${v < 0 ? "#dc2626" : "#047857"}">${money(v)}</b>`;
 function nextNo(S, prefix, day, fmt) {
   const k = `${prefix}|${day}`;
   S.counters[k] = (S.counters[k] || 0) + 1;
@@ -443,6 +457,11 @@ try { S = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { S = null; }
 const freshData = () => { const logs = S?.logs, seq = S?.logSeq; S = seed(); syncSheet("SKL116"); if (logs) { S.logs = logs; S.logSeq = seq; } }; // khách đã nhập sẵn vài đơn trên Google Sheet
 if (!S || !S.orders || !S.drafts) freshData();
 if (!Array.isArray(S.receiveAccounts)) S.receiveAccounts = [RF.DEFAULT_RECEIVED_ACCOUNT, "Tiền mặt"];
+// Giá vốn (lần đầu): mỗi tuyến +10% từ 01/01/2026; tính giá vốn cho mọi đơn hiện có (đơn khóa: tính 1 lần rồi giữ)
+if (!Array.isArray(S.capMarkups)) {
+  S.capMarkups = S.routes.map((r) => ({ routeCode: r.code, pct: "10", effectiveFrom: "2026-01-01", effectiveTo: null }));
+  for (const o of S.orders) setCapital(S, o);
+}
 // Sửa lỗi đồng bộ cũ: trước đây mọi khách dùng chung sheet mô phỏng của SKL116 → đơn #AP30xx bị nhập nhầm cho khách khác
 let fixedSync = 0;
 if (typeof S.sheetVisible === "number") { S.sheetSeen = { SKL116: S.sheetVisible }; delete S.sheetVisible; }
@@ -545,14 +564,17 @@ const VIEWS = {
   "don-du-bao": { label: "Đơn hàng dự báo", perm: "drafts.view", group: "Vận hành" },
   "don-hang": { label: "Vận đơn", perm: "orders.view", group: "Vận hành" },
   "bao-gia": { label: "Tra cứu giá gốc", perm: "quote.cost", group: "Vận hành" },
+  "tra-gia-von": { label: "Tra cứu giá vốn", perm: "quote.capital", group: "Vận hành" },
   "gia-ban": { label: "Tra cứu giá bán", perm: "quote.view", group: "Vận hành" },
   "bang-ke": { label: "Bảng kê", perm: "statements.view", group: "Tài chính" },
   "tao-bang-ke": { label: "Tạo bảng kê", perm: "statements.manage", group: "Tài chính" },
   "doi-soat": { label: "Đối soát thu tiền", perm: "receipts.view", group: "Tài chính" },
+  "loi-nhuan-kinh-doanh": { label: "Lợi nhuận kinh doanh", perm: "reports.businessProfit", group: "Tài chính" },
   "khach-hang": { label: "Khách hàng", perm: "portal.viewAs", group: "Danh mục" }, // gồm tài khoản cổng khách & Xem như khách
   "nhom-gia": { label: "Nhóm giá", perm: "catalog.view", group: "Danh mục" },
   tuyen: { label: "Tuyến vận chuyển", perm: "catalog.view", group: "Danh mục" },
   "bang-gia": { label: "Kho bảng giá", perm: "pricing.view", group: "Danh mục" },
+  "gia-von": { label: "Giá vốn (% theo tuyến)", perm: "pricing.view", group: "Danh mục" },
   "nhat-ky": { label: "Nhật ký thao tác", perm: "logs.view", group: "Hệ thống" },
 };
 const home = () => P.homeFor(me().role).slice(1);
@@ -647,7 +669,7 @@ function render() {
   const v = current();
   syncTabs(v);
   if (chartRO) { chartRO.disconnect(); chartRO = null; }
-  const fn = { dashboard: vDashboard, "don-du-bao": vDrafts, "nhom-gia": vGroups, "don-hang": vOrders, "bao-gia": vQuote, "gia-ban": vSellQuote, "bang-ke": vStatements, "nhat-ky": vLogs, "tao-bang-ke": vStatementNew, "doi-soat": vReconcile, "khach-hang": vCustomers, tuyen: vRoutes, "bang-gia": vPricing }[v];
+  const fn = { "tra-gia-von": vCapitalQuote, "gia-von": vCapitalMarkups, "loi-nhuan-kinh-doanh": vBizProfit, dashboard: vDashboard, "don-du-bao": vDrafts, "nhom-gia": vGroups, "don-hang": vOrders, "bao-gia": vQuote, "gia-ban": vSellQuote, "bang-ke": vStatements, "nhat-ky": vLogs, "tao-bang-ke": vStatementNew, "doi-soat": vReconcile, "khach-hang": vCustomers, tuyen: vRoutes, "bang-gia": vPricing }[v];
   const tb = $("#o-tbl"), keep = tb && ui.lastView === v ? [tb.scrollTop, tb.scrollLeft] : (ui.oScroll && v === "don-hang" ? ui.oScroll : null);
   if (tb) ui.oScroll = [tb.scrollTop, tb.scrollLeft];
   $("#app").innerHTML = shell(fn());
@@ -668,6 +690,8 @@ const DASH_METRIC = {
   weight: { label: "Trọng lượng tính phí", unit: "kg", fmt: (v) => (Number(v) || 0).toLocaleString("vi-VN", { maximumFractionDigits: 2 }) + " kg" },
   orders: { label: "Số đơn", unit: "đơn", fmt: (v) => v.toLocaleString("vi-VN") + " đơn" },
 };
+/** Chi phí dùng cho Tổng quan: Admin / Kế toán = giá gốc; Sale = giá vốn (không thấy giá gốc) */
+const dashCost = (o) => Number((seeCost() ? o.cost : o.capital) || 0);
 function dashData() {
   const f = ui.dash, u = me();
   const sale = u.role === "SALE" ? u.id : f.sale;
@@ -689,12 +713,12 @@ function dashData() {
   }
   const group = (keyFn, labelFn) => {
     const m = new Map();
-    for (const o of os) { const k = keyFn(o); const r = m.get(k) || { label: labelFn(o), n: 0, weight: 0, revenue: 0, cost: 0 }; r.n++; r.weight += Number(o.billed); r.revenue += Number(o.sell); r.cost += Number(o.cost); m.set(k, r); }
+    for (const o of os) { const k = keyFn(o); const r = m.get(k) || { label: labelFn(o), n: 0, weight: 0, revenue: 0, cost: 0 }; r.n++; r.weight += Number(o.billed); r.revenue += Number(o.sell); r.cost += dashCost(o); m.set(k, r); }
     // Lợi nhuận nhiều nhất lên đầu; bằng nhau thì doanh thu cao hơn trước
     return [...m.values()].map((r) => ({ ...r, profit: r.revenue - r.cost })).sort((a, b) => b.profit - a.profit || b.revenue - a.revenue);
   };
   return {
-    os, rev: sum(os, "sell"), cost: sum(os, "cost"), weight: sum(os, "billed"), billed, unbilled, points,
+    os, rev: sum(os, "sell"), cost: os.reduce((a, o) => a + dashCost(o), 0), weight: sum(os, "billed"), billed, unbilled, points,
     byCust: group((o) => o.customer, (o) => `${o.customer} — ${cust(o.customer)?.name}`),
     bySale: group((o) => cust(o.customer)?.saleId || "-", (o) => S.users.find((x) => x.id === cust(o.customer)?.saleId)?.name || "Chưa gán"),
   };
@@ -704,8 +728,8 @@ function vDashboard() {
   const metric = f.metric || "revenue", M = DASH_METRIC[metric];
   const profit = d.rev - d.cost;
   const kpi = (label, v, sub, color, strong) => `<div class="card p-4" ${strong ? 'style="border-color:var(--accent)"' : ""}><p class="flex items-center gap-1.5 text-xs muted">${color ? `<span class="inline-block size-2 rounded-full" style="background:${color}"></span>` : ""}${label}</p><p class="mt-1 text-2xl font-semibold num" style="text-align:left${strong ? ";color:var(--brand)" : ""}">${money(v)} <span class="text-sm font-normal muted">đ</span></p>${sub ? `<p class="mt-1 text-xs muted">${sub}</p>` : ""}</div>`;
-  const tbl = (title, rows) => `<div><h3 class="mb-2 text-sm font-semibold">${title}</h3><div class="card scroll"><table class="t"><thead><tr><th>Tên</th><th class="num">Số đơn</th><th class="num">TL tính phí (kg)</th><th class="num">Doanh thu</th><th class="num">Lợi nhuận ↓</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${r.n.toLocaleString("vi-VN")}</td><td class="num">${kg(r.weight)}</td><td class="num">${money(r.revenue)}</td><td class="num font-medium" ${r.profit < 0 ? 'style="color:var(--danger,#c00)"' : ""}>${money(r.profit)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Không có dữ liệu.</td></tr>`}</tbody></table></div></div>`;
-  return head("Tổng quan", u.role === "SALE" ? "Số liệu các khách hàng bạn phụ trách." : "Doanh thu, giá vốn, lợi nhuận theo Ngày gửi hàng; biểu đồ theo loại hình EPK / CPN / CT; công nợ phải thu hiện tại.") + `
+  const tbl = (title, rows) => `<div><h3 class="mb-2 text-sm font-semibold">${title}</h3><div class="card scroll"><table class="t"><thead><tr><th>Tên</th><th class="num">Số đơn</th><th class="num">TL tính phí (kg)</th><th class="num">Doanh thu</th><th class="num">${seeCost() ? "Lợi nhuận" : "Lợi nhuận kinh doanh"} ↓</th></tr></thead><tbody>${rows.map((r) => `<tr><td>${esc(r.label)}</td><td class="num">${r.n.toLocaleString("vi-VN")}</td><td class="num">${kg(r.weight)}</td><td class="num">${money(r.revenue)}</td><td class="num font-medium" ${r.profit < 0 ? 'style="color:var(--danger,#c00)"' : ""}>${money(r.profit)}</td></tr>`).join("") || `<tr><td colspan="5" class="muted">Không có dữ liệu.</td></tr>`}</tbody></table></div></div>`;
+  return head("Tổng quan", u.role === "SALE" ? "Số liệu các khách hàng bạn phụ trách." : "Doanh thu, giá gốc, lợi nhuận công ty theo Ngày gửi hàng; biểu đồ theo loại hình EPK / CPN / CT; công nợ phải thu hiện tại.") + `
   <div class="card mb-4 flex flex-wrap items-end gap-3 p-3">
     <label class="f"><span>Từ ngày</span><input class="inp" type="date" value="${f.from}" data-c="dash.from"></label>
     <label class="f"><span>Đến ngày</span><input class="inp" type="date" value="${f.to}" data-c="dash.to"></label>
@@ -714,8 +738,8 @@ function vDashboard() {
   </div>
   <div class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
     ${kpi("Doanh thu", d.rev, `${d.os.length} đơn · ${kg(d.weight)} kg tính phí`, "var(--s1)")}
-    ${kpi("Giá vốn", d.cost, "", "var(--s2)")}
-    ${kpi("Lợi nhuận", profit, `Biên ${(d.rev ? (profit / d.rev) * 100 : 0).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`, "var(--s3)")}
+    ${kpi(seeCost() ? "Giá gốc" : "Giá vốn", d.cost, "", "var(--s2)")}
+    ${kpi(seeCost() ? "Lợi nhuận công ty" : "Lợi nhuận kinh doanh", profit, `Biên ${(d.rev ? (profit / d.rev) * 100 : 0).toLocaleString("vi-VN", { maximumFractionDigits: 1 })}%`, "var(--s3)")}
     ${kpi("Tổng công nợ phải thu", d.billed + d.unbilled, `Đã lên bảng kê ${money(d.billed)} · Chưa lên bảng kê ${money(d.unbilled)}`, "", true)}
   </div>
   <div class="card mb-4 flex flex-wrap gap-4 p-4">
@@ -950,7 +974,7 @@ const O_SORT = {
   bill: (o) => o.bill, tracking: (o) => o.tracking, customer: (o) => o.customer, cname: (o) => cust(o.customer)?.name || "", sale: (o) => saleOf(o.customer), route: (o) => o.route, assigned: (o) => o.assigned || o.route, iso2: (o) => o.iso2,
   status: (o) => STATUSES.indexOf(o.status), receiver: (o) => fold(o.receiver), goods: (o) => fold(o.goodsVi || o.goodsEn), sent: (o) => pd(o), exported: (o) => o.exportedAt || "", pkgs: (o) => o.packages.length, actual: (o) => Number(o.actual),
   vol: (o) => Number(o.vol), billed: (o) => Number(o.billed), shipped: (o) => Number(o.shipped), sell: (o) => Number(o.sell), cost: (o) => Number(o.cost),
-  profit: (o) => o.sell - o.cost, debt: (o) => o.debt,
+  profit: (o) => o.sell - o.cost, capital: (o) => Number(o.capital ?? -1), bprofit: (o) => bprofitOf(o) ?? -Infinity, debt: (o) => o.debt,
 };
 /** Đơn theo bộ lọc (trừ tab trạng thái): tìm 1 mã gần đúng / nhiều mã chính xác + tra cứu thời gian + sắp xếp */
 function visibleOrders() {
@@ -967,10 +991,14 @@ function visibleOrders() {
     ? list.sort((a, b) => { const x = key(a), y = key(b); return (x < y ? -1 : x > y ? 1 : b.id - a.id) * (f.dir === "asc" ? 1 : -1); })
     : list.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
 }
-const totalsOf = (list) => TT.sumOrders(list.map((o) => ({ packageCount: o.packages.length, actualWeight: o.actual, billedWeight: o.billed, shippedWeight: o.shipped, costAmount: o.cost, sellAmount: o.sell })));
+const totalsOf = (list) => {
+  const t = TT.sumOrders(list.map((o) => ({ packageCount: o.packages.length, actualWeight: o.actual, billedWeight: o.billed, shippedWeight: o.shipped, costAmount: o.cost, sellAmount: o.sell })));
+  const capital = list.reduce((a, o) => a + Number(o.capital || 0), 0);
+  return { ...t, capital, bprofit: Number(t.sellAmount) - capital };
+};
 function totalsLine(label, t, strong) {
   const m = can("orders.viewMoney"), it = (k, v, col) => `<span class="whitespace-nowrap">${k}: <b class="num" style="color:${col || "var(--ink)"}">${v}</b></span>`;
-  return `<div class="flex flex-wrap items-center gap-x-4 gap-y-1 ${strong ? "font-medium" : ""}"><b>${label}:</b>${it("Số đơn", t.orders.toLocaleString("vi-VN"))}${it("Số kiện", t.packages.toLocaleString("vi-VN"))}${it("Cân thực", kg(t.actualWeight))}${it("Tính phí", kg(t.billedWeight))}${it("Xuất hàng", kg(t.shippedWeight))}${m ? it("Giá gốc", money(t.costAmount)) + it("Giá bán", money(t.sellAmount)) + it("Lợi nhuận", money(t.profit), Number(t.profit) < 0 ? "#dc2626" : "#047857") : ""}</div>`;
+  return `<div class="flex flex-wrap items-center gap-x-4 gap-y-1 ${strong ? "font-medium" : ""}"><b>${label}:</b>${it("Số đơn", t.orders.toLocaleString("vi-VN"))}${it("Số kiện", t.packages.toLocaleString("vi-VN"))}${it("Cân thực", kg(t.actualWeight))}${it("Tính phí", kg(t.billedWeight))}${it("Xuất hàng", kg(t.shippedWeight))}${m ? it("Giá bán", money(t.sellAmount)) + it("Giá vốn", money(t.capital)) + it(BP_LABEL(), money(t.bprofit), t.bprofit < 0 ? "#dc2626" : "#047857") + (seeCost() ? it("Giá gốc", money(t.costAmount)) + it("LN công ty", money(t.profit), Number(t.profit) < 0 ? "#dc2626" : "#047857") : "") : ""}</div>`;
 }
 /** Cột Tuyến vận chuyển (tên khách thấy nếu đã đặt + mã thật) & Tuyến chỉ định (tách riêng) */
 function ordRouteCells(o) {
@@ -999,7 +1027,7 @@ function vOrders() {
   const saleOpts = me().role === "SALE" ? [] : S.users.filter((u) => u.role === "SALE").map((u) => [u.id, u.name]);
   const scoped = S.orders.filter((o) => inScope(o.customer));
   const custOpts = S.customers.filter((c) => inScope(c.code)).map((c) => [c.code, `${c.code} — ${c.name}`]);
-  const asgOpts = [...new Set([...S.routes.map((r) => r.code), ...scoped.map((o) => o.assigned || o.route)])].sort().map((r) => { const x = S.routes.find((y) => y.code === r); return [r, x ? `${r} · ${x.supplier} · ${x.service}` : r]; });
+  const asgOpts = [...new Set([...S.routes.map((r) => r.code), ...scoped.map((o) => o.assigned || o.route)])].sort().map((r) => { const x = S.routes.find((y) => y.code === r); return [r, x ? `${r}${seeCost() ? ` · ${x.supplier}` : ""} · ${x.service}` : r]; });
   const isoOpts = [...new Set(scoped.map((o) => o.iso2).filter(Boolean))].sort().map((c) => [c, ISO_NAME[c] ? `${c} — ${ISO_NAME[c]}` : c]);
   const qset = (k) => (v) => { ui.orders[k] = v; ui.orders.page = 1; render(); };
   return `<h1 class="sr-only">Quản lý vận đơn</h1><div class="mb-2 flex flex-wrap items-end justify-between gap-x-2 border-b line"><div class="flex flex-wrap">${tabs}</div>
@@ -1015,7 +1043,7 @@ function vOrders() {
   <div class="card scroll otbl" id="o-tbl"><table class="t dense"><thead><tr>
     <th class="fz fzc" data-col="bill"><input type="checkbox" data-c="sel-page" ${allOnPage ? "checked" : ""} aria-label="Chọn cả trang"></th>
     ${th("Mã vận đơn", "bill", 0, "fz fzl fz2")}${th("Tracking", "tracking")}${th("Mã KH", "customer")}${th("Tên khách hàng", "cname")}${th("Sale", "sale")}${th("Tuyến vận chuyển", "route")}${th("Tuyến chỉ định", "assigned")}${th("Đến", "iso2")}${th("Trạng thái", "status")}${th("Người nhận", "receiver")}${th("Tên hàng", "goods")}${th("Ngày gửi", "sent")}${th("Thời gian xuất hàng", "exported")}${th("Kiện", "pkgs", 1)}${th("Cân thực", "actual", 1)}${th("Quy đổi", "vol", 1)}${th("Tính phí", "billed", 1)}${th("Xuất hàng", "shipped", 1)}
-    ${money_ ? th("Giá bán", "sell", 1) + th("Giá gốc", "cost", 1) + th("Lợi nhuận", "profit", 1) : ""}${th("Công nợ", "debt")}${editPk ? "<th></th>" : ""}
+    ${money_ ? th("Giá bán", "sell", 1) + th("Giá vốn", "capital", 1) + (seeCost() ? th("Giá gốc", "cost", 1) : "") + th(BP_LABEL(), "bprofit", 1) + (seeCost() ? th("LN công ty", "profit", 1) : "") : ""}${th("Công nợ", "debt")}${editPk ? "<th></th>" : ""}
   </tr></thead><tbody>${page.map((o) => `<tr data-oid="${o.id}" class="${f.sel.has(o.id) ? "sel" : ""}" style="${f.sel.has(o.id) ? "background:var(--soft)" : ""}">
     <td class="fz fzc"><input type="checkbox" data-c="sel" value="${o.id}" ${f.sel.has(o.id) ? "checked" : ""} aria-label="Chọn ${esc(o.bill)}"></td>
     <td class="fz fzl fz2 whitespace-nowrap" style="min-width:130px"><button class="font-semibold" style="color:var(--accent)" data-a="od-open" data-id="${o.id}" title="Xem & sửa chi tiết">${esc(o.bill)}</button> ${o.locked ? '<span title="Đã khóa giá">🔒</span>' : ""} ${o.warn ? `<span title="${esc(o.warn)}" style="color:#d97706">⚠</span>` : ""}</td>
@@ -1023,10 +1051,10 @@ function vOrders() {
     ${ordRouteCells(o)}
     <td>${o.iso2}</td><td>${badge(o.status, STATUS_TONE[o.status])}</td><td class="truncate" style="max-width:150px" title="${esc(o.receiver)}">${esc(o.receiver) || '<span class="muted">–</span>'}</td><td class="truncate" style="max-width:150px" title="${esc([o.goodsVi, o.goodsEn].filter(Boolean).join(" / "))}">${esc(o.goodsVi || o.goodsEn) || '<span class="muted">–</span>'}</td><td class="num">${V.viDate(pd(o))}</td><td class="num">${dtVi(o.exportedAt) || "–"}</td><td class="num">${o.packages.length}</td>
     <td>${ov(o, "actual_weight", o.actual)}</td><td>${ov(o, "volumetric_weight", o.vol)}</td><td class="font-semibold">${ov(o, "billed_weight", o.billed)}</td><td>${ov(o, "shipped_weight", o.shipped)}</td>
-    ${money_ ? `<td>${ov(o, "sell_amount", o.sell)}</td><td class="muted">${ov(o, "cost_amount", o.cost)}</td><td class="num font-semibold" style="color:${o.sell - o.cost < 0 ? "#dc2626" : "#047857"}">${money(o.sell - o.cost)}</td>` : ""}
+    ${money_ ? `<td>${ov(o, "sell_amount", o.sell)}</td><td>${capCell(o)}</td>${seeCost() ? `<td class="muted">${ov(o, "cost_amount", o.cost)}</td>` : ""}<td class="num">${pnum(bprofitOf(o))}</td>${seeCost() ? `<td class="num">${pnum(o.sell - o.cost)}</td>` : ""}` : ""}
     <td>${badge(o.debt, DEBT_TONE[o.debt])}</td>
     ${editPk ? `<td><button class="btn g sm" data-a="pk-open" data-id="${o.id}" ${o.locked && !editLocked ? 'disabled title="Đơn đã khóa giá — cần Admin/Kế toán"' : 'title="Sửa nhanh kiện / kích thước / cân"'}>Kiện</button></td>` : ""}
-  </tr>`).join("") || `<tr><td colspan="26" class="py-8 text-center muted">Không có vận đơn phù hợp.</td></tr>`}</tbody></table></div>
+  </tr>`).join("") || `<tr><td colspan="30" class="py-8 text-center muted">Không có vận đơn phù hợp.</td></tr>`}</tbody></table></div>
   <div class="mt-1 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-lg px-3 py-1.5 text-xs muted" style="background:var(--soft)" id="o-tot"><div class="grid gap-0.5">${picked.length ? totalsLine("Đã chọn", totalsOf(picked)) : ""}${totalsLine(filtered ? "Tổng theo bộ lọc" : "Tổng tất cả", totalsOf(rows), true)}</div>${oPager(f, pages, rows.length)}</div>
   <p class="mt-1 text-[11px] muted">⚠ = chưa tra được giá · * = ghi đè thủ công · 🔒 = đã khóa giá · chuột phải vào dòng để sao chép nhanh</p>`;
 }
@@ -1035,7 +1063,7 @@ function vOrders() {
 // TẢI XUỐNG VẬN ĐƠN THEO CỘT (cùng module lib/orders/export-columns với web thật)
 // =============================================================================
 const expStore = { get: (k) => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
-const expCols = () => OX.exportColumnsFor(can("orders.viewMoney"));
+const expCols = () => OX.exportColumnsFor(can("orders.viewMoney"), seeCost());
 const toExportOrder = (o) => {
   const c = cust(o.customer), r = S.routes.find((x) => x.code === (o.assigned || o.route));
   const n = (v) => (v === undefined || v === null || v === "" ? "0" : String(v));
@@ -1046,7 +1074,7 @@ const toExportOrder = (o) => {
     createdAt: o.createdAt || null, receivedAt: null, exportedAt: o.exportedAt || null, deliveredAt: null, packageCount: o.packages.length,
     dimensions: o.packages.filter((p) => Number(dim(p.l)) || Number(dim(p.w)) || Number(dim(p.h))).map((p) => `${dim(p.l)}x${dim(p.w)}x${dim(p.h)}`).join("; "),
     actualWeight: n(o.actual), volumetricWeight: n(o.vol), billedWeight: n(o.billed), shippedWeight: n(o.shipped), sellAmount: n(o.sell), surchargeAmount: "0", totalAmount: n(o.sell),
-    costAmount: n(o.cost), profit: String(Number(o.sell || 0) - Number(o.cost || 0)), priceLocked: !!o.locked, senderName: null, receiverName: o.receiver || null,
+    costAmount: n(o.cost), profit: String(Number(o.sell || 0) - Number(o.cost || 0)), capitalAmount: o.capital == null ? null : String(o.capital), businessProfit: bprofitOf(o) == null ? null : String(bprofitOf(o)), priceLocked: !!o.locked, senderName: null, receiverName: o.receiver || null,
     receiverPhone: o.rPhone || null, receiverEmail: o.rEmail || null, receiverAddress: o.rAddress || null, receiverCity: o.rCity || null, receiverState: o.rState || null,
     receiverPostalCode: o.rPostal || null, goodsDescription: o.goodsVi || null, goodsNameEn: o.goodsEn || null, hsCode: o.hs || null, declaredValueUsd: o.declared || null,
     note: o.note || null, internalNote: null,
@@ -1098,7 +1126,7 @@ async function expRun(keys) {
   if (!keys.length) { e.msg = ["bad", "Chọn ít nhất 1 cột để xuất."]; return expRender(); }
   if (!window.ExcelJS) return toast("Chưa tải được thư viện Excel — kiểm tra kết nối mạng rồi thử lại.", "bad");
   expStore.set("skylane-order-export-last", JSON.stringify(keys));
-  const cols = OX.resolveColumns(keys, can("orders.viewMoney"));
+  const cols = OX.resolveColumns(keys, can("orders.viewMoney"), seeCost());
   const base = e.scope === "selected" && ui.orders.sel.size ? visibleOrders().concat(S.orders.filter((o) => inScope(o.customer))).filter((o, i, a) => a.indexOf(o) === i && ui.orders.sel.has(o.id))
     : visibleOrders().filter((o) => !ui.orders.status || o.status === ui.orders.status);
   const wb = new ExcelJS.Workbook();
@@ -1143,7 +1171,8 @@ const ORDER_COLS = {
   route: ["Tuyến", (o) => custRoute(o.route)], assigned: ["Tuyến chỉ định", (o) => o.assigned || o.route], iso2: ["Điểm đến", (o) => o.iso2], status: ["Trạng thái", (o) => o.status],
   receiver: ["Người nhận", (o) => o.receiver], goods: ["Tên hàng", (o) => o.goodsVi || o.goodsEn], sent: ["Ngày gửi", (o) => V.viDate(pd(o))], exported: ["Thời gian xuất hàng", (o) => dtVi(o.exportedAt)],
   pkgs: ["Số kiện", (o) => o.packages.length], actual: ["Cân thực", (o) => kg(o.actual)], vol: ["Cân quy đổi", (o) => kg(o.vol)], billed: ["Cân tính phí", (o) => kg(o.billed)], shipped: ["Cân xuất hàng", (o) => kg(o.shipped)],
-  sell: ["Giá bán", (o) => money(o.sell)], cost: ["Giá gốc", (o) => money(o.cost)], profit: ["Lợi nhuận", (o) => money(o.sell - o.cost)], debt: ["Công nợ", (o) => o.debt],
+  sell: ["Giá bán", (o) => money(o.sell)], capital: ["Giá vốn", (o) => money(o.capital)], bprofit: ["Lợi nhuận kinh doanh", (o) => money(bprofitOf(o))],
+  cost: ["Giá gốc", (o) => money(o.cost)], profit: ["LN công ty", (o) => money(o.sell - o.cost)], debt: ["Công nợ", (o) => o.debt],
 };
 const DRAFT_COLS = {
   bill: ["Mã vận đơn", (x) => x.d.billCode], tracking: ["Tracking", (x) => x.d.trackingNumber], customer: ["Mã KH", (x) => x.d.customerCode], route: ["Tuyến", (x) => custRoute(x.d.routeCode)],
@@ -1260,8 +1289,12 @@ function odDialog(o) {
     ${can("orders.viewMoney") ? sec("Giá (VND) — để trống = tự tính theo bảng giá",
       `<label class="f"><span>${L.sellAmount}</span><input class="inp num" ${nm("sellAmount")} data-c="od-sell" inputmode="numeric" value="${sellOv ? fmtK(o.sell) : ""}" placeholder="${money(o.sell)}"><span class="text-xs" style="color:${sellOv ? "#b45309" : "var(--muted)"}">${sellOv ? "Ghi đè thủ công" : `Tự tính: ${money(o.sell)}${o.sellScope ? ` · ${RS.SCOPE_LABEL[o.sellScope]}` : ""}`}</span></label>
        <label class="f"><span>Đơn giá bán (VND/kg)</span><input class="inp num" data-c="od-unit" inputmode="numeric" ${ok("sellAmount") && Number(o.billed) > 0 ? "" : "disabled"} value="${sellOv && unitAuto ? fmtK(unitAuto) : ""}" placeholder="${unitAuto ? money(unitAuto) : "—"}"><span class="text-xs muted">= giá bán ÷ ${kg(o.billed)} kg tính phí</span></label>
-       <label class="f"><span>${L.costAmount}</span><input class="inp num" ${nm("costAmount")} data-c="fmt" inputmode="numeric" value="${costOv ? fmtK(o.cost) : ""}" placeholder="${money(o.cost)}"><span class="text-xs" style="color:${costOv ? "#b45309" : "var(--muted)"}">${costOv ? "Ghi đè thủ công" : `Tự tính: ${money(o.cost)}`}</span></label>
-       <div class="f"><span class="text-xs font-medium muted">Lợi nhuận</span><div class="inp num flex items-center justify-end font-semibold" style="color:${o.sell - o.cost < 0 ? "#dc2626" : "#047857"}">${money(o.sell - o.cost)}</div>${(sellOv || costOv) && ok("sellAmount") ? `<button type="button" class="text-left text-xs" style="color:var(--accent)" data-a="od-auto">↺ Bỏ ghi đè, tự tính lại</button>` : ""}</div>`, 4) : ""}
+       <label class="f"><span>Giá vốn</span>${can("capital.override") && !(o.locked && !can("orders.editLocked"))
+         ? `<input class="inp num" id="od-capital" data-c="fmt" inputmode="numeric" value="${o.capitalOv ? fmtK(o.capital) : ""}" placeholder="${o.capital == null ? "—" : money(o.capital)}">`
+         : `<div class="inp num flex items-center justify-end">${o.capital == null ? "—" : money(o.capital)}</div>`}<span class="text-xs" style="color:${o.capitalOv ? "#b45309" : "var(--muted)"}">${o.capitalOv ? "Sửa tay — để trống để tự tính lại" : `Giá gốc + ${o.capitalPct ?? 0}% (tuyến ${esc(o.assigned || o.route)}), làm tròn lên 1.000đ`}</span></label>
+       ${seeCost() ? `<label class="f"><span>${L.costAmount}</span><input class="inp num" ${nm("costAmount")} data-c="fmt" inputmode="numeric" value="${costOv ? fmtK(o.cost) : ""}" placeholder="${money(o.cost)}"><span class="text-xs" style="color:${costOv ? "#b45309" : "var(--muted)"}">${costOv ? "Ghi đè thủ công" : `Tự tính: ${money(o.cost)}`}</span></label>` : ""}
+       <div class="f"><span class="text-xs font-medium muted">${BP_LABEL()}</span><div class="inp num flex items-center justify-end font-semibold" style="color:${(bprofitOf(o) ?? 0) < 0 ? "#dc2626" : "#047857"}">${bprofitOf(o) == null ? "—" : money(bprofitOf(o))}</div>${(sellOv || costOv) && ok("sellAmount") ? `<button type="button" class="text-left text-xs" style="color:var(--accent)" data-a="od-auto">↺ Bỏ ghi đè, tự tính lại</button>` : ""}</div>
+       ${seeCost() ? `<div class="f"><span class="text-xs font-medium muted">LN công ty</span><div class="inp num flex items-center justify-end font-semibold" style="color:${o.sell - o.cost < 0 ? "#dc2626" : "#047857"}">${money(o.sell - o.cost)}</div></div>` : ""}`, 4) : ""}
     <label class="f"><span>${L.note}</span><textarea class="inp" rows="2" ${nm("note")}>${esc(o.note)}</textarea></label>
     <div class="flex justify-end gap-2 border-t line pt-3"><button type="button" class="btn o" data-a="close">Đóng</button>${!lockedOut && ED.ORDER_EDIT_FIELDS_BY_ROLE[role].length ? `<button type="button" class="btn" data-a="od-save">Lưu thay đổi</button>` : ""}</div>
   </form>`, true);
@@ -1301,8 +1334,16 @@ function odSave() {
   const nc = p.set.customerCode ?? o.customer, nb = p.set.billCode ?? o.bill;
   if (nc !== o.customer && o.debt !== "Chưa thanh toán") return toast("Đơn đã lên bảng kê — không đổi được khách hàng. Hủy bảng kê trước nếu cần.", "bad");
   if ((nc !== o.customer || nb !== o.bill) && S.orders.some((x) => x !== o && x.customer === nc && x.bill === nb)) return toast(`Trùng order_key ${nc}|${nb} — mã vận đơn đã tồn tại với khách hàng này.`, "bad");
+  // Giá vốn sửa tay (Admin / Kế toán): trống = tự tính theo % tuyến
+  const capEl = $("#od-capital", box);
+  const capIn = capEl ? capEl.value.trim() : null, capNum = capIn ? PE.parsePriceInput(capIn) : null;
+  if (capIn && capNum === null) return toast("Giá vốn không hợp lệ (số nguyên VND, vd 275.000).", "bad");
   const before = { sell: o.sell, billed: o.billed };
   applyOrderPlan(o, p);
+  if (capEl) {
+    if (capIn) Object.assign(o, { capitalOv: true, capital: capNum });
+    else if (o.capitalOv) { o.capitalOv = false; setCapital(S, o); }
+  }
 
   save(); closeDialog(); render();
   toast(`Đã lưu vận đơn ${o.bill}${p.affectsPricing && !o.locked ? `; tính phí ${kg(before.billed)} → ${kg(o.billed)} kg${can("orders.viewMoney") ? `, giá bán ${money(before.sell)} → ${money(o.sell)}` : ""}` : ""}${o.warn ? " — ⚠ " + o.warn : ""}.`, o.warn ? "warn" : "ok");
@@ -1381,7 +1422,7 @@ function xeApply() {
 function createDialog() {
   openDialog("Nhập tay đơn nội bộ → Đơn hàng dự báo", `<form id="f-create" class="grid gap-4">
     <div class="grid gap-3 sm:grid-cols-3">
-      <label class="f"><span>Khách hàng *</span><select class="inp" name="customer">${S.customers.filter(isOn).map((c) => `<option value="${c.code}">${c.code} — ${esc(c.name)}</option>`).join("")}</select></label>
+      <label class="f"><span>Khách hàng *</span><select class="inp" name="customer">${scopedCustomers().filter(isOn).map((c) => `<option value="${c.code}">${c.code} — ${esc(c.name)}</option>`).join("")}</select></label>
       <label class="f"><span>Mã vận đơn *</span><input class="inp" name="bill" required></label>
       <label class="f"><span>Tracking</span><input class="inp" name="tracking"></label>
       <label class="f"><span>Tuyến vận chuyển * (giá bán)</span><select class="inp" name="route">${routeOpts("VNFZZXR", "", true)}</select></label>
@@ -1522,7 +1563,7 @@ function importDialog() {
   openDialog("Import đơn từ file Excel (mẫu SKL116)", `<div class="grid gap-3">
     <p class="text-sm muted">Chọn file <b>.xlsx</b> theo mẫu cột tab DON của file SKL116 (Thời gian phát sinh đơn, Mã vận đơn, Tuyến vận chuyển, … Dài, Rộng, Cao) — hoặc copy vùng dữ liệu rồi dán vào ô dưới. Cột nhận theo tên tiêu đề. Đơn hợp lệ vào <b>Đơn hàng dự báo</b> chờ xác nhận; đơn trùng order_key bị chặn.</p>
     <label class="f"><span>File Excel (.xlsx)</span><input type="file" class="inp" accept=".xlsx,.xls,.csv" data-c="imp-file" style="padding-top:6px"></label>
-    <div class="grid gap-3 sm:grid-cols-[1fr_auto]"><label class="f"><span>Khách hàng mặc định (khi không có cột Mã khách hàng)</span><select class="inp" id="imp-cust">${S.customers.filter(isOn).map((c) => `<option value="${c.code}">${c.code} — ${esc(c.name)}</option>`).join("")}</select></label><div class="flex items-end"><button class="btn o" data-a="imp-sample">Dán dữ liệu mẫu (tab DON)</button></div></div>
+    <div class="grid gap-3 sm:grid-cols-[1fr_auto]"><label class="f"><span>Khách hàng mặc định (khi không có cột Mã khách hàng)</span><select class="inp" id="imp-cust">${scopedCustomers().filter(isOn).map((c) => `<option value="${c.code}">${c.code} — ${esc(c.name)}</option>`).join("")}</select></label><div class="flex items-end"><button class="btn o" data-a="imp-sample">Dán dữ liệu mẫu (tab DON)</button></div></div>
     <textarea class="inp" id="imp-text" data-c="imp-text" rows="8" placeholder="Dán dữ liệu ở đây…" style="font-family:ui-monospace,monospace;font-size:12px"></textarea>
     <div class="flex gap-2"><button class="btn o" data-a="imp-check">Kiểm tra dữ liệu</button><button class="btn" data-a="imp-commit" id="imp-commit" disabled>Đưa vào chờ xác nhận</button></div>
     <div id="imp-out"></div></div>`, true);
@@ -1556,6 +1597,7 @@ function analyzeImport() {
   for (const d of res.drafts) {
     const bad = [];
     if (!cust(d.customerCode)) bad.push(`khách hàng ${d.customerCode} chưa có`);
+    else if (!inScope(d.customerCode)) bad.push(`khách hàng ${d.customerCode} không do bạn phụ trách`);
     if (!S.routes.some((r) => r.code === d.routeCode)) bad.push(`tuyến ${d.routeCode} chưa có`);
     if (bad.length) errors.push({ row: d.rows[0], billCode: d.billCode, message: bad.join("; ") });
     else if (keys.has(d.orderKey)) dupDb.push(d.orderKey);
@@ -1580,7 +1622,7 @@ function vDrafts() {
   const tabs = DRAFT_TABS.map(([k, l]) => `<button class="px-3 py-2 text-sm ${f.status === k ? "font-semibold" : "muted"}" style="border-bottom:2px solid ${f.status === k ? "var(--brand)" : "transparent"}" data-a="dr-tab" data-v="${k}">${l} <span class="text-xs">(${scoped.filter((x) => x.status === k).length})</span></button>`).join("");
   const bar = selectable && f.sel.size ? `<div class="card mb-3 flex flex-wrap items-center justify-between gap-2 p-3" style="position:sticky;top:0;z-index:5"><span>Đã chọn <b>${f.sel.size}</b> đơn <button class="btn g sm" data-a="dr-clear">Bỏ chọn</button></span><span class="flex gap-2">${f.status === "CHO_XAC_NHAN" ? `<button class="btn o" data-a="dr-reject">Loại</button><button class="btn" data-a="dr-confirm">Xác nhận ${f.sel.size} đơn → Vận đơn</button>` : `<button class="btn o" data-a="dr-restore">Đưa về chờ xác nhận</button>`}</span></div>` : "";
   return head("Đơn hàng dự báo", "Đơn khách nhập trên Google Sheet, file Excel hoặc nhập tay nội bộ vào đây trước. Kiểm tra, chọn đơn rồi bấm Xác nhận để chuyển sang Vận đơn.",
-    manage ? `<button class="btn o" data-a="tpl-open">🔗 Mẫu nhập đơn cho khách</button><button class="btn o" data-a="sync-open">⟳ Đồng bộ Google Sheet</button><button class="btn o" data-a="imp-open">Import Excel</button><button class="btn" data-a="create-open">+ Nhập tay</button>` : "") + `
+    (manage ? `<button class="btn o" data-a="tpl-open">🔗 Mẫu nhập đơn cho khách</button><button class="btn o" data-a="sync-open">⟳ Đồng bộ Google Sheet</button>` : "") + (can("drafts.create") ? `<button class="btn o" data-a="imp-open">Import Excel</button><button class="btn" data-a="create-open">+ Nhập tay</button>` : "")) + `
   <div class="mb-3 flex flex-wrap border-b line">${tabs}</div>
   <div class="mb-3 flex flex-wrap items-center gap-2"><select class="inp" style="width:220px" data-c="dr-cust"><option value="">Tất cả khách hàng</option>${scopedCustomers().map((c) => `<option value="${c.code}" ${c.code === f.cust ? "selected" : ""}>${c.code} — ${esc(c.name)}</option>`).join("")}</select><input class="inp" style="max-width:320px" placeholder="Tìm mã vận đơn, mã/tên khách hàng" value="${esc(f.q)}" data-c="dr-q"></div>
   ${bar}
@@ -1663,7 +1705,7 @@ function quoteFormHtml(withCustomer, portal = false) {
     ${multi ? ro("Trọng lượng (kg)", t.kg, "Tổng cân thực các kiện") : inp("kg", "Trọng lượng (kg)", "1,5")}
     ${multi ? ro("Thể tích (CBM)", t.cbm, "Tổng thể tích các kiện có kích thước") : inp("cbm", "Thể tích (CBM)", "m³")}
     <button class="btn o" data-a="qp-open" ${multi ? 'style="border-color:var(--accent);color:var(--accent)"' : ""}>📦 Kích thước thông tin${multi ? ` (${t.pieces} kiện)` : ""}</button>
-    ${portal ? "" : sel("ncc", "Nhà cung cấp", sups)}${sel("dv", "Dịch vụ", QI.QUOTE_SERVICE_TYPES)}
+    ${portal || !seeCost() ? "" : sel("ncc", "Nhà cung cấp", sups)}${sel("dv", "Dịch vụ", QI.QUOTE_SERVICE_TYPES)}
     ${portal ? "" : `<label class="f"><span>Ngày áp giá</span><input class="inp" type="date" data-q="date" value="${q.date}"></label>`}
     <button class="btn" data-a="quote-run">Tra cứu</button>
   </div>`;
@@ -1686,6 +1728,117 @@ function vQuote() {
   </tbody></table></div>
   ${res.na.length ? `<details class="mt-2 text-sm"><summary class="cursor-pointer muted">${res.na.length} tuyến không phục vụ mức cân này</summary><ul class="mt-1 list-disc pl-5 text-xs muted">${res.na.map(([c, m]) => `<li><b>${esc(c)}</b>: ${esc(m)}</li>`).join("")}</ul></details>` : ""}`}
   <p class="mt-3 text-xs muted">Thử: bấm “Kích thước thông tin” để thêm/bớt kiện; lọc theo NCC hoặc dịch vụ; đổi ngày áp giá về 15/10/2026 để thấy VNFZZXR dùng bảng giá tháng 10.</p>`;
+}
+
+// =============================================================================
+// GIÁ VỐN — logic thật lib/pricing/capital.ts
+// =============================================================================
+/** Tra cứu giá vốn: như tra giá gốc (cùng tên tuyến gốc) nhưng giá = giá gốc + % tuyến, làm tròn lên 1.000đ; không hiện NCC */
+function vCapitalQuote() {
+  const q = ui.quote, res = q.ran ? runQuote() : null;
+  const inpt = res && !res.error ? res.input : null;
+  const rows = !inpt ? [] : res.rows.map((x) => { const pct = CAP.markupFor(S.capMarkups, x.r.code, inpt.date); return { ...x, pct, cap: CAP.capitalFromCost(x.qv.amount, pct) }; }).sort((a, b) => a.cap - b.cap);
+  return head("Tra cứu giá vốn", "Giá vốn mọi tuyến tới điểm đến: giá gốc + % nâng của tuyến (làm tròn lên 1.000đ). Lợi nhuận kinh doanh = giá bán − giá vốn.") + `
+  ${quoteFormHtml(false)}
+  ${!res ? "" : res.error ? `<div class="card p-3" style="color:#dc2626">${esc(res.error)}</div>` : `
+  <p class="mb-2 text-sm"><b>${rows.length} tuyến phù hợp</b> <span class="muted">→ ${inpt.iso2} · ${inpt.pieces} kiện · ${kg(inpt.totalActual)} kg · áp giá ngày ${V.viDate(inpt.date)}</span></p>
+  <div class="card scroll"><table class="t"><thead><tr><th>#</th><th>Tuyến</th><th>Dịch vụ</th><th class="num">Cân tính phí</th><th class="num" style="background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--brand)">Giá vốn (VND)</th></tr></thead><tbody>
+  ${rows.map((x, i) => `<tr ${i === 0 ? 'style="background:color-mix(in srgb,#10b981 10%,transparent)"' : ""}><td class="muted">${i + 1}</td><td><b>${esc(x.r.code)}</b></td><td>${badge(x.r.service, "info")}</td>
+    <td class="num"><b>${kg(x.bill.totalWeight)} kg</b></td>
+    <td class="num text-base font-semibold" style="background:color-mix(in srgb,var(--accent) 7%,transparent);color:var(--brand)">${money(x.cap)} ${i === 0 ? badge("Thấp nhất", "ok") : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="py-6 text-center muted">Không có tuyến nào có giá tới ${inpt.iso2}.</td></tr>`}
+  </tbody></table></div>`}`;
+}
+
+/** Giá vốn (% theo tuyến): mức % đang áp dụng, lịch sử; thêm mức % mới theo ngày hiệu lực → tính lại đơn chưa khóa */
+function vCapitalMarkups() {
+  const manage = can("pricing.manage"), t = today();
+  const rows = S.routes.filter((r) => isOn(r) || S.capMarkups.some((m) => m.routeCode === r.code)).map((r) => {
+    const hist = S.capMarkups.filter((m) => m.routeCode === r.code).sort((a, b) => (a.effectiveFrom < b.effectiveFrom ? 1 : -1));
+    return { r, hist, cur: CAP.markupFor(S.capMarkups, r.code, t) };
+  });
+  return head("Giá vốn (% theo tuyến)", "Giá vốn = giá gốc của đơn (tuyến chỉ định, cân xuất) × (1 + % của tuyến), làm tròn lên 1.000đ. Đổi % chỉ tính lại đơn CHƯA khóa giá có ngày tính giá từ ngày hiệu lực; đơn đã khóa giữ nguyên.") + `
+  <div class="card scroll"><table class="t"><thead><tr><th>Tuyến giá gốc</th><th>Dịch vụ</th><th class="num">% đang áp dụng</th><th>Lịch sử</th>${manage ? "<th>Đặt % mới</th>" : ""}</tr></thead><tbody>
+  ${rows.map(({ r, hist, cur }) => `<tr><td><b>${esc(r.code)}</b></td><td>${badge(r.service, "info")}</td>
+    <td class="num text-base font-semibold">${cur == null ? '<span class="muted">Chưa đặt (0%)</span>' : `+${cur.toLocaleString("vi-VN")}%`}</td>
+    <td class="text-xs">${hist.map((m) => `<div>${V.viDate(m.effectiveFrom)} → ${m.effectiveTo ? V.viDate(m.effectiveTo) : "nay"}: <b>+${Number(m.pct).toLocaleString("vi-VN")}%</b></div>`).join("") || '<span class="muted">—</span>'}</td>
+    ${manage ? `<td><div class="flex flex-wrap items-center gap-1" data-route="${esc(r.code)}"><input class="inp num" data-k="pct" placeholder="%" style="width:70px;height:30px"><input class="inp" type="date" data-k="from" value="${t}" style="width:140px;height:30px"><button class="btn sm" data-a="cap-set">Lưu</button></div></td>` : ""}</tr>`).join("")}
+  </tbody></table></div>`;
+}
+function capSet(el) {
+  const box = el.closest("[data-route]"), code = box.dataset.route;
+  const pct = CAP.parseMarkupPct($('[data-k="pct"]', box).value), from = $('[data-k="from"]', box).value;
+  if (pct === null) return toast("Nhập % hợp lệ (vd 10 hoặc 12,5).", "bad");
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from)) return toast("Chọn ngày hiệu lực.", "bad");
+  const plan = CAP.planMarkup(S.capMarkups, code, from);
+  if (!plan.ok) return toast(plan.error, "bad");
+  if (plan.closeIndex !== null) S.capMarkups[plan.closeIndex].effectiveTo = plan.closeTo;
+  S.capMarkups.push({ routeCode: code, pct: String(pct), effectiveFrom: from, effectiveTo: null });
+  let n = 0, locked = 0;
+  for (const o of S.orders) {
+    if ((o.assigned || o.route) !== code || pd(o) < from) continue;
+    if (o.locked) { locked++; continue; }
+    if (o.capitalOv) continue;
+    setCapital(S, o); n++;
+  }
+  save(); render();
+  toast(`Tuyến ${code}: +${pct}% từ ${V.viDate(from)}; tính lại giá vốn ${n} đơn chưa khóa${locked ? `; ${locked} đơn đã khóa giữ nguyên` : ""}.`);
+}
+
+/** Ngày thanh toán đủ của đơn = ngày phiếu thu cuối cùng làm bảng kê về 0 (đơn "Đã thanh toán") */
+function paidAtOf(o) {
+  if (o.debt !== "Đã thanh toán") return null;
+  const st = S.statements.find((x) => x.status !== "CANCELLED" && x.items.some((i) => i.orderId === o.id));
+  if (!st) return null;
+  const ds = S.receipts.filter((r) => r.status === "ACTIVE" && r.allocs.some((a) => a.sid === st.id)).map((r) => (r.receivedAt || "").slice(0, 10)).filter(Boolean).sort();
+  return ds.at(-1) || null;
+}
+/** Lợi nhuận kinh doanh theo tháng thanh toán đủ — Sale chỉ thấy của mình; tải Excel */
+function bizProfitData() {
+  const f = ui.bp || (ui.bp = { month: today().slice(0, 7), sale: "" });
+  const mine = me().role === "SALE";
+  const list = S.orders.filter((o) => inScope(o.customer)).map((o) => {
+    const c = cust(o.customer), u = S.users.find((x) => x.id === c?.saleId);
+    return { o, saleId: c?.saleId || null, saleName: u?.name || "", paidAt: paidAtOf(o), sell: Number(o.sell || 0), capital: o.capital == null ? null : Number(o.capital) };
+  });
+  const rep = CAP.saleProfitReport(list, f.month);
+  const detail = list.filter((x) => x.paidAt && x.paidAt.slice(0, 7) === f.month && (!f.sale || (x.saleId || "-") === f.sale)).sort((a, b) => (a.paidAt < b.paidAt ? -1 : 1));
+  return { f, mine, rep, detail };
+}
+function vBizProfit() {
+  const { f, mine, rep, detail } = bizProfitData();
+  const months = [...new Set([today().slice(0, 7), ...S.orders.map(paidAtOf).filter(Boolean).map((d) => d.slice(0, 7))])].sort().reverse();
+  const pc = (v) => `<b style="color:${v < 0 ? "#dc2626" : "#047857"}">${money(v)}</b>`;
+  return head("Lợi nhuận kinh doanh", "Lợi nhuận kinh doanh = giá bán − giá vốn. Chỉ tính đơn khách ĐÃ THANH TOÁN ĐỦ, kỳ theo tháng thanh toán đủ; đơn lỗ được trừ vào tổng.", `<button class="btn o" data-a="bp-xlsx">⬇ Tải Excel</button>`) + `
+  <div class="card mb-4 flex flex-wrap items-center gap-2 p-3"><span class="text-sm font-medium">Tháng</span><select class="inp" style="width:140px" data-c="bp-month">${months.map((m) => `<option value="${m}" ${m === f.month ? "selected" : ""}>${m.slice(5)}/${m.slice(0, 4)}</option>`).join("")}</select>
+    ${mine ? "" : `<span class="text-sm font-medium">Sale</span><select class="inp" style="width:180px" data-c="bp-sale"><option value="">Tất cả</option>${rep.rows.map((r) => `<option value="${r.saleId || "-"}" ${f.sale === (r.saleId || "-") ? "selected" : ""}>${esc(r.saleName)}</option>`).join("")}</select>`}</div>
+  ${mine ? "" : `<div class="card scroll mb-4"><table class="t"><thead><tr><th>Sale</th><th class="num">Số đơn</th><th class="num">Giá bán</th><th class="num">Giá vốn</th><th class="num">Lợi nhuận kinh doanh</th><th class="num">Đơn lỗ</th></tr></thead><tbody>
+  ${rep.rows.map((r) => `<tr><td><b>${esc(r.saleName)}</b></td><td class="num">${r.orders}</td><td class="num">${money(r.sell)}</td><td class="num">${money(r.capital)}</td><td class="num">${pc(r.profit)}</td><td class="num">${r.lossOrders || ""}</td></tr>`).join("") || '<tr><td colspan="6" class="py-6 text-center muted">Chưa có đơn thanh toán đủ trong tháng này.</td></tr>'}
+  ${rep.rows.length ? `<tr style="background:var(--soft)"><td><b>Tổng</b></td><td class="num"><b>${rep.total.orders}</b></td><td class="num"><b>${money(rep.total.sell)}</b></td><td class="num"><b>${money(rep.total.capital)}</b></td><td class="num">${pc(rep.total.profit)}</td><td class="num">${rep.total.lossOrders || ""}</td></tr>` : ""}
+  </tbody></table></div>`}
+  ${mine ? `<div class="mb-4 grid gap-3 sm:grid-cols-4">${[["Số đơn", rep.total.orders.toLocaleString("vi-VN")], ["Giá bán", money(rep.total.sell)], ["Giá vốn", money(rep.total.capital)], ["Lợi nhuận kinh doanh", pc(rep.total.profit)]].map(([k, v]) => `<div class="card p-3"><div class="text-xs muted">${k}</div><div class="text-lg font-semibold">${v}</div></div>`).join("")}</div>` : ""}
+  <h3 class="mb-2 text-sm font-semibold">Chi tiết đơn (${detail.length})</h3>
+  <div class="card scroll"><table class="t"><thead><tr><th>Ngày thanh toán đủ</th><th>Mã vận đơn</th><th>Khách hàng</th>${mine ? "" : "<th>Sale</th>"}<th class="num">Giá bán</th><th class="num">Giá vốn</th><th class="num">Lợi nhuận kinh doanh</th></tr></thead><tbody>
+  ${detail.map((x) => `<tr><td class="num">${V.viDate(x.paidAt)}</td><td><b>${esc(x.o.bill)}</b></td><td>${esc(x.o.customer)}</td>${mine ? "" : `<td>${esc(x.saleName || "Chưa gán")}</td>`}<td class="num">${money(x.sell)}</td><td class="num">${x.capital == null ? "—" : money(x.capital)}</td><td class="num">${pc(x.sell - (x.capital || 0))}</td></tr>`).join("") || `<tr><td colspan="7" class="py-6 text-center muted">Không có đơn.</td></tr>`}
+  </tbody></table></div>`;
+}
+async function bizProfitXlsx() {
+  if (!window.ExcelJS) return toast("Chưa tải được thư viện Excel — kiểm tra kết nối mạng rồi thử lại.", "bad");
+  const { f, mine, rep, detail } = bizProfitData();
+  const wb = new ExcelJS.Workbook(), mm = `${f.month.slice(5)}-${f.month.slice(0, 4)}`;
+  const style = (ws) => { ws.getRow(1).font = { bold: true }; ws.columns.forEach((c) => (c.width = Math.max(12, String(c.header || "").length + 4))); };
+  if (!mine) {
+    const ws = wb.addWorksheet("Theo Sale");
+    ws.columns = [{ header: "Sale" }, { header: "Số đơn" }, { header: "Giá bán" }, { header: "Giá vốn" }, { header: "Lợi nhuận kinh doanh" }, { header: "Đơn lỗ" }];
+    for (const r of rep.rows) ws.addRow([r.saleName, r.orders, r.sell, r.capital, r.profit, r.lossOrders]);
+    ws.addRow(["Tổng", rep.total.orders, rep.total.sell, rep.total.capital, rep.total.profit, rep.total.lossOrders]).font = { bold: true };
+    [3, 4, 5].forEach((i) => (ws.getColumn(i).numFmt = "#,##0")); style(ws);
+  }
+  const wd = wb.addWorksheet("Chi tiết đơn");
+  wd.columns = [{ header: "Ngày thanh toán đủ" }, { header: "Mã vận đơn" }, { header: "Mã KH" }, { header: "Sale" }, { header: "Giá bán" }, { header: "Giá vốn" }, { header: "Lợi nhuận kinh doanh" }];
+  for (const x of detail) wd.addRow([V.viDate(x.paidAt), x.o.bill, x.o.customer, x.saleName, x.sell, x.capital, x.sell - (x.capital || 0)]);
+  [5, 6, 7].forEach((i) => (wd.getColumn(i).numFmt = "#,##0")); style(wd);
+  const name = `Loi-nhuan-kinh-doanh-${mm}.xlsx`;
+  if (await saveBlob(new Blob([await wb.xlsx.writeBuffer()], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }), name)) toast(`Đã tải ${name}`);
 }
 
 function runSellQuote() {
@@ -1712,7 +1865,7 @@ function vSellQuote() {
   <div class="card mb-3 flex flex-wrap gap-x-6 gap-y-1 p-3 text-sm"><span><b>${res.c.code}</b> — ${esc(res.c.name)}</span><span class="muted">Nhóm giá: <span style="color:var(--ink)">${res.g ? `${esc(res.g.name)} (${pctL(res.g.adjust)} so với giá chung)` : "Bảng giá chung"}</span></span><span class="muted">% riêng của khách: <span style="color:var(--ink)">${pctL(res.c.adjust)}</span></span></div>
   <p class="mb-2 text-sm"><b>${res.rows.length} tuyến có giá bán</b> <span class="muted">→ ${inpt.iso2} · ${inpt.pieces} kiện · ${kg(inpt.totalActual)} kg${inpt.totalCbm ? ` · ${Number(inpt.totalCbm).toLocaleString("vi-VN", { maximumFractionDigits: 4 })} m³` : ""} · áp giá ngày ${V.viDate(inpt.date)}${ft ? ` · lọc ${ft}` : ""}</span></p>
   <div class="card scroll"><table class="t"><thead><tr><th>#</th><th>Tuyến</th><th>Dịch vụ</th><th>Nguồn giá</th><th class="num">Cân tính phí</th><th class="num">Đơn giá TB/kg</th><th class="num" style="background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--brand)">Giá bán</th>${can("quote.cost") ? '<th class="num">Giá gốc</th><th class="num">Lợi nhuận</th>' : ""}</tr></thead><tbody>
-  ${res.rows.map((x, i) => `<tr ${i === 0 ? 'style="background:color-mix(in srgb,#10b981 10%,transparent)"' : ""}><td class="muted">${i + 1}</td><td><b title="${custRoute(x.routeCode) !== x.routeCode ? `Mã tuyến thật: ${esc(x.routeCode)}` : ""}">${esc(custRoute(x.routeCode))}</b><div class="text-xs muted">NCC: ${esc(x.supplierCode || "—")}</div></td><td>${badge(x.serviceType, "info")}</td>
+  ${res.rows.map((x, i) => `<tr ${i === 0 ? 'style="background:color-mix(in srgb,#10b981 10%,transparent)"' : ""}><td class="muted">${i + 1}</td><td><b title="${custRoute(x.routeCode) !== x.routeCode ? `Mã tuyến thật: ${esc(x.routeCode)}` : ""}">${esc(custRoute(x.routeCode))}</b>${seeCost() ? `<div class="text-xs muted">NCC: ${esc(x.supplierCode || "—")}</div>` : ""}</td><td>${badge(x.serviceType, "info")}</td>
     <td>${SQ.SCOPE_LABEL[x.scope]}${Number(x.adjustPct) ? `<div class="text-xs muted">đã áp ${pctL(x.adjustPct)}</div>` : ""}</td>
     <td class="num"><b>${kg(x.chargeableWeight)} kg</b>${Number(x.totalVolumetric) ? `<div class="text-xs muted">quy đổi ${kg(x.totalVolumetric)}</div>` : ""}</td>
     <td class="num">${x.avgUnitPrice ? money(x.avgUnitPrice) : "–"}</td>
@@ -2595,6 +2748,8 @@ const A = {
   "st-xlsx": (el, e) => { e.stopPropagation(); downloadStatementXlsx(S.statements.find((x) => x.id === Number(el.dataset.id))).catch((err) => toast("Không tạo được file Excel: " + err.message, "bad")); },
   "st-search": () => { ui.stq.q = $("#st-q").value.trim(); render(); },
   noop: () => {},
+  "cap-set": (el) => capSet(el),
+  "bp-xlsx": () => bizProfitXlsx().catch((e) => toast("Không tạo được file Excel: " + e.message, "bad")),
   "st-selclear": () => { ui.stq.sel.clear(); render(); },
   "st-zip": () => downloadStatementsZip().catch((err) => toast("Không tạo được file .zip: " + err.message, "bad")),
   "st-qclear": () => { Object.assign(ui.stq, { q: "", cust: "", from: "", to: "", debt: "", df: "issued" }); render(); },
@@ -2843,7 +2998,7 @@ document.addEventListener("change", (e) => {
   else if (c === "dr-cust") { ui.drafts.cust = el.value; render(); }
   else if (c === "dr-sel") { const id = Number(el.value); el.checked ? ui.drafts.sel.add(id) : ui.drafts.sel.delete(id); render(); }
   else if (c === "dr-all") { $$('[data-c="dr-sel"]').forEach((x) => (el.checked ? ui.drafts.sel.add(Number(x.value)) : ui.drafts.sel.delete(Number(x.value)))); render(); }
-  else if (c === "exp-preset") { const e = ui.exp, p = e.presets.find((x) => x.name === el.value); e.preset = el.value; if (p) { e.chosen = OX.resolveColumns(p.keys, can("orders.viewMoney")).map((x) => x.key); e.markR = []; } expRender(); }
+  else if (c === "exp-preset") { const e = ui.exp, p = e.presets.find((x) => x.name === el.value); e.preset = el.value; if (p) { e.chosen = OX.resolveColumns(p.keys, can("orders.viewMoney"), seeCost()).map((x) => x.key); e.markR = []; } expRender(); }
   else if (c === "exp-scope") { ui.exp.scope = el.value; }
   else if (c === "imp-file") readImportFile(el.files[0]);
   else if (c === "xe-file") { xeRead(el.files[0]); el.value = ""; }
@@ -2856,6 +3011,8 @@ document.addEventListener("change", (e) => {
   else if (c === "stn-cust") { ui.stNew = { ...ui.stNew, cust: el.value, sel: new Set() }; if (ui.stNew.q) stnLookup(ui.stNew)?.ok.forEach((o) => ui.stNew.sel.add(o.id)); render(); }
   else if (c === "stn-from" || c === "stn-to") { ui.stNew[c.slice(4)] = el.value; render(); }
   else if (c === "stn-sel") { const id = Number(el.value); el.checked ? ui.stNew.sel.add(id) : ui.stNew.sel.delete(id); render(); }
+  else if (c === "bp-month") { ui.bp.month = el.value; ui.bp.sale = ""; render(); }
+  else if (c === "bp-sale") { ui.bp.sale = el.value; render(); }
   else if (c === "st-sel") { const id = Number(el.value); el.checked ? ui.stq.sel.add(id) : ui.stq.sel.delete(id); render(); }
   else if (c === "st-selall") { const vis = [...$$('[data-c="st-sel"]')].map((x) => Number(x.value)); for (const id of vis) el.checked ? ui.stq.sel.add(id) : ui.stq.sel.delete(id); render(); }
   else if (c === "stn-all") { const n = ui.stNew, lk = stnLookup(n), ok = lk ? new Set(lk.ok.map((o) => o.id)) : null; const ids = S.orders.filter((o) => stnBase(o, n) && (ok ? ok.has(o.id) : (!n.from || pd(o) >= n.from) && (!n.to || pd(o) <= n.to))).map((o) => o.id); ids.forEach((id) => (el.checked ? n.sel.add(id) : n.sel.delete(id))); render(); }
