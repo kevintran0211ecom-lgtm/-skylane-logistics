@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Alert, Badge, Card, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui/misc";
-import { listSuppliers } from "@/lib/catalog/queries";
+import { getRouteNotes, listSuppliers } from "@/lib/catalog/queries";
+import { RouteName } from "@/components/route-name";
 import { packageRowsFromParams, parseQuoteInput, type QuoteSearchParams } from "@/lib/pricing/quote-input";
 import { quoteCostRoutes } from "@/lib/pricing/quote-service";
 import { viDate } from "@/lib/pricing/versioning";
@@ -17,11 +18,12 @@ export default async function CostQuotePage({ searchParams }: { searchParams: Pr
   await requirePage("quote.cost");
   const sp = await searchParams;
   const { input, error } = parseQuoteInput(sp, todaySaigon());
-  const [result, suppliers] = await Promise.all([
+  const [result, suppliers, notes] = await Promise.all([
     input
       ? quoteCostRoutes({ iso2: input.iso2, packages: input.packages, date: input.date, supplierCode: input.supplierCode, serviceType: input.serviceType })
       : null,
     listSuppliers(),
+    getRouteNotes(),
   ]);
   const cheapest = result?.rows.find((r) => r.currency === "VND")?.amount;
   const filterText = [input?.supplierCode && `NCC ${input.supplierCode}`, input?.serviceType && `dịch vụ ${input.serviceType}`].filter(Boolean).join(", ");
@@ -83,7 +85,7 @@ export default async function CostQuotePage({ searchParams }: { searchParams: Pr
                     <TR key={r.routeCode} className={best ? "bg-emerald-50/60 dark:bg-emerald-950/20" : undefined}>
                       <TD className="text-muted-foreground tabular-nums">{i + 1}</TD>
                       <TD>
-                        <span className="font-medium">{r.routeCode}</span>
+                        <RouteName code={r.routeCode} note={notes[r.routeCode]} />
                         {r.routeName !== r.routeCode && <span className="block text-xs text-muted-foreground">{r.routeName}</span>}
                         {r.supplierCode && <span className="block text-xs text-muted-foreground">NCC: {r.supplierCode}</span>}
                       </TD>

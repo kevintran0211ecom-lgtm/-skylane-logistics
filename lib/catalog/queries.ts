@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, ilike, or, sql } from "drizzle-orm";
+import { and, asc, eq, ilike, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { appUsers, customerAccounts, customers, priceGroups, routes, suppliers } from "@/drizzle/schema";
 
@@ -114,3 +114,9 @@ export const listCustomerOptions = (saleUserId?: string | null) =>
     .from(customers)
     .where(and(eq(customers.isActive, true), saleUserId ? eq(customers.saleUserId, saleUserId) : undefined))
     .orderBy(asc(customers.customerCode));
+
+/** Ghi chú tuyến (nội bộ) theo mã tuyến — hiện khi bấm tên tuyến ở các trang tra giá */
+export async function getRouteNotes(): Promise<Record<string, string>> {
+  const rows = await db.select({ code: routes.routeCode, note: routes.note }).from(routes).where(isNotNull(routes.note));
+  return Object.fromEntries(rows.filter((r) => r.note?.trim()).map((r) => [r.code, r.note!.trim()]));
+}

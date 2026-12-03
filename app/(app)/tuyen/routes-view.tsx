@@ -188,8 +188,8 @@ function RouteForm({ row, suppliers, onDone }: { row: RouteRow | null; suppliers
         </Field>
       </fieldset>
 
-      <Field label="Ghi chú" htmlFor="note">
-        <Textarea id="note" name="note" defaultValue={row?.note ?? ""} />
+      <Field label="Ghi chú tuyến" htmlFor="note" hint="Lưu ý khi đi hàng (chỉ nội bộ). Ở các mục tra giá, bấm vào tên tuyến để xem ghi chú này.">
+        <Textarea id="note" name="note" defaultValue={row?.note ?? ""} rows={3} maxLength={2000} placeholder="VD: không nhận pin, hàng lỏng; thời gian 5–7 ngày; cần khai giá trị đầy đủ…" />
       </Field>
       <div className="flex items-center justify-end gap-3">
         <div className="flex gap-2">

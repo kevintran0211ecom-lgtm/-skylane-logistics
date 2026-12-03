@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Alert, Badge, Card, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui/misc";
-import { listCustomerOptions, listSuppliers } from "@/lib/catalog/queries";
+import { getRouteNotes, listCustomerOptions, listSuppliers } from "@/lib/catalog/queries";
+import { RouteName } from "@/components/route-name";
 import { packageRowsFromParams, parseQuoteInput, type QuoteSearchParams } from "@/lib/pricing/quote-input";
 import { quoteSellForCustomer } from "@/lib/pricing/sell-quote-service";
 import { SCOPE_LABEL } from "@/lib/pricing/sell-quote";
@@ -35,7 +36,7 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
   const supplierCode = showCost ? input?.supplierCode : undefined;
 
   const routeLabel = (await getRouteAliases()).label; // giá bán: hiện tên tuyến khách thấy
-  const [res, customers, suppliers, markups] = await Promise.all([
+  const [res, customers, suppliers, markups, notes] = await Promise.all([
     input
       ? quoteSellForCustomer({
           customerCode: kh,
@@ -50,6 +51,7 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
     listCustomerOptions(user.saleScope),
     showCost ? listSuppliers() : [],
     showBiz ? listMarkups() : [],
+    getRouteNotes(),
   ]);
   const data = res && "result" in res ? res : null;
   const err = error ?? (res && "error" in res ? res.error : undefined);
@@ -145,9 +147,7 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
                     <TR key={r.routeCode} className={best ? "bg-emerald-50/60 dark:bg-emerald-950/20" : undefined}>
                       <TD className="text-muted-foreground tabular-nums">{i + 1}</TD>
                       <TD>
-                        <span className="font-medium" title={routeLabel(r.routeCode) !== r.routeCode ? `Mã tuyến thật: ${r.routeCode}` : undefined}>
-                          {routeLabel(r.routeCode)}
-                        </span>
+                        <RouteName code={r.routeCode} label={routeLabel(r.routeCode)} note={notes[r.routeCode]} title={routeLabel(r.routeCode) !== r.routeCode ? `Mã tuyến thật: ${r.routeCode}` : undefined} />
                         {showCost && r.supplierCode && <span className="block text-xs text-muted-foreground">NCC: {r.supplierCode}</span>}
                       </TD>
                       <TD>
