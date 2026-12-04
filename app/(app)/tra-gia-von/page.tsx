@@ -35,7 +35,9 @@ export default async function CapitalQuotePage({ searchParams }: { searchParams:
           .filter((r) => r.currency === "VND")
           .map((r) => {
             const pct = markupFor(markups, r.routeCode, input.date);
-            return { ...r, pct, capital: capitalFromCost(r.amount, pct) ?? 0 };
+            // Đơn giá vốn/kg (mốc > 20kg tính theo kg) = đơn giá gốc × (1 + %), làm tròn đồng; mốc trọn gói: không có đơn giá
+            const unit = r.unitPrice ? Math.round(Number(r.unitPrice) * (1 + (pct ?? 0) / 100)) : null;
+            return { ...r, pct, unit, capital: capitalFromCost(r.amount, pct) ?? 0 };
           })
           .sort((a, b) => a.capital - b.capital)
       : [];
@@ -75,6 +77,7 @@ export default async function CapitalQuotePage({ searchParams }: { searchParams:
                   <TH>Tuyến</TH>
                   <TH>Dịch vụ</TH>
                   <TH className="text-right">Cân tính phí</TH>
+                  <TH className="text-right">Đơn giá/kg</TH>
                   <TH className="bg-primary/10 text-right text-primary">Giá vốn (VND)</TH>
                 </TR>
               </THead>
@@ -90,6 +93,7 @@ export default async function CapitalQuotePage({ searchParams }: { searchParams:
                       <Badge tone="info">{r.serviceType}</Badge>
                     </TD>
                     <TD className="text-right tabular-nums font-medium">{formatKg(r.chargeableWeight)} kg</TD>
+                    <TD className="text-right tabular-nums">{r.unit !== null ? formatMoney(r.unit) : <span className="text-xs text-muted-foreground">Trọn mốc</span>}</TD>
                     <TD className="bg-primary/5 text-right text-base font-semibold tabular-nums text-primary" title={`+${r.pct ?? 0}%`}>
                       {formatMoney(r.capital)}
                       {i === 0 && <Badge tone="success" className="ml-2 align-middle">Thấp nhất</Badge>}

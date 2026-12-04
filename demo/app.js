@@ -1746,15 +1746,16 @@ function vQuote() {
 function vCapitalQuote() {
   const q = ui.quote, res = q.ran ? runQuote() : null;
   const inpt = res && !res.error ? res.input : null;
-  const rows = !inpt ? [] : res.rows.map((x) => { const pct = CAP.markupFor(S.capMarkups, x.r.code, inpt.date); return { ...x, pct, cap: CAP.capitalFromCost(x.qv.amount, pct) }; }).sort((a, b) => a.cap - b.cap);
+  const rows = !inpt ? [] : res.rows.map((x) => { const pct = CAP.markupFor(S.capMarkups, x.r.code, inpt.date); return { ...x, pct, unit: x.qv.unitPrice ? Math.round(Number(x.qv.unitPrice) * (1 + (pct ?? 0) / 100)) : null, cap: CAP.capitalFromCost(x.qv.amount, pct) }; }).sort((a, b) => a.cap - b.cap);
   return head("Tra cứu giá vốn", "Giá vốn mọi tuyến tới điểm đến: giá gốc + % nâng của tuyến (làm tròn lên 1.000đ). Lợi nhuận kinh doanh = giá bán − giá vốn.") + `
   ${quoteFormHtml(false)}
   ${!res ? "" : res.error ? `<div class="card p-3" style="color:#dc2626">${esc(res.error)}</div>` : `
   <p class="mb-2 text-sm"><b>${rows.length} tuyến phù hợp</b> <span class="muted">→ ${inpt.iso2} · ${inpt.pieces} kiện · ${kg(inpt.totalActual)} kg · áp giá ngày ${V.viDate(inpt.date)}</span></p>
-  <div class="card scroll"><table class="t"><thead><tr><th>#</th><th>Tuyến</th><th>Dịch vụ</th><th class="num">Cân tính phí</th><th class="num" style="background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--brand)">Giá vốn (VND)</th></tr></thead><tbody>
+  <div class="card scroll"><table class="t"><thead><tr><th>#</th><th>Tuyến</th><th>Dịch vụ</th><th class="num">Cân tính phí</th><th class="num">Đơn giá/kg</th><th class="num" style="background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--brand)">Giá vốn (VND)</th></tr></thead><tbody>
   ${rows.map((x, i) => `<tr ${i === 0 ? 'style="background:color-mix(in srgb,#10b981 10%,transparent)"' : ""}><td class="muted">${i + 1}</td><td>${routeCell(x.r.code)}</td><td>${badge(x.r.service, "info")}</td>
     <td class="num"><b>${kg(x.bill.totalWeight)} kg</b></td>
-    <td class="num text-base font-semibold" style="background:color-mix(in srgb,var(--accent) 7%,transparent);color:var(--brand)">${money(x.cap)} ${i === 0 ? badge("Thấp nhất", "ok") : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="py-6 text-center muted">Không có tuyến nào có giá tới ${inpt.iso2}.</td></tr>`}
+    <td class="num">${x.unit !== null ? money(x.unit) : '<span class="text-xs muted">Trọn mốc</span>'}</td>
+    <td class="num text-base font-semibold" style="background:color-mix(in srgb,var(--accent) 7%,transparent);color:var(--brand)">${money(x.cap)} ${i === 0 ? badge("Thấp nhất", "ok") : ""}</td></tr>`).join("") || `<tr><td colspan="6" class="py-6 text-center muted">Không có tuyến nào có giá tới ${inpt.iso2}.</td></tr>`}
   </tbody></table></div>`}`;
 }
 
