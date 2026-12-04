@@ -9,6 +9,8 @@ import { parseNumberCell } from "@/lib/pricing/import-excel";
 import {
   emptyPackageRow,
   encodePackageRow,
+  GENERAL_PRICE_KH,
+  GENERAL_PRICE_LABEL,
   parsePastedRows,
   QUOTE_SERVICE_TYPES,
   sumDecimal,
@@ -100,6 +102,7 @@ export function QuoteForm({ defaults, rows: initialRows, suppliers, customers, h
               <option value="" disabled>
                 Chọn khách hàng…
               </option>
+              <option value={GENERAL_PRICE_KH}>{GENERAL_PRICE_LABEL}</option>
               {customers.map((c) => (
                 <option key={c.code} value={c.code}>
                   {c.code} — {c.name}

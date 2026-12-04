@@ -155,3 +155,10 @@ export function parseQuoteInput(sp: QuoteSearchParams, today: string): { input?:
     },
   };
 }
+
+/**
+ * Lựa chọn "Giá chung" ở ô Khách hàng (Tra cứu giá bán): tra theo bảng giá chung,
+ * không áp giá riêng khách / bảng giá nhóm / % điều chỉnh — cho Sale chưa có khách vẫn tra được giá bán.
+ */
+export const GENERAL_PRICE_KH = "__GIA_CHUNG__";
+export const GENERAL_PRICE_LABEL = "Giá chung (chưa áp giá riêng khách / nhóm)";

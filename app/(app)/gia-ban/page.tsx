@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Alert, Badge, Card, PageHeader, Table, TBody, TD, TH, THead, TR } from "@/components/ui/misc";
 import { getRouteNotes, listCustomerOptions, listSuppliers } from "@/lib/catalog/queries";
 import { RouteName } from "@/components/route-name";
-import { packageRowsFromParams, parseQuoteInput, type QuoteSearchParams } from "@/lib/pricing/quote-input";
+import { GENERAL_PRICE_KH, packageRowsFromParams, parseQuoteInput, type QuoteSearchParams } from "@/lib/pricing/quote-input";
 import { quoteSellForCustomer } from "@/lib/pricing/sell-quote-service";
 import { SCOPE_LABEL } from "@/lib/pricing/sell-quote";
 import { viDate } from "@/lib/pricing/versioning";
@@ -27,6 +27,7 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
   const user = await requirePage("quote.view");
   const sp = await searchParams;
   const kh = (sp.kh ?? "").trim().toUpperCase();
+  const general = kh === GENERAL_PRICE_KH;
   const parsed = parseQuoteInput(sp, todaySaigon());
   const error = parsed.error ?? (parsed.input && !kh ? "Chọn khách hàng cần tra giá bán." : undefined);
   const input = error ? undefined : parsed.input;
@@ -85,6 +86,14 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
 
       {data && input && (
         <>
+          {general ? (
+            <Card className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 p-3 text-sm">
+              <span className="font-semibold">Giá chung</span>
+              <span className="text-muted-foreground">
+                Theo bảng giá bán chung của từng tuyến — <span className="text-foreground">chưa áp giá riêng khách, bảng giá nhóm hay % điều chỉnh</span>. Giá thực tế của khách có thể khác.
+              </span>
+            </Card>
+          ) : (
           <Card className="mb-3 flex flex-wrap items-center gap-x-6 gap-y-1 p-3 text-sm">
             <span>
               <span className="font-semibold">{data.customer.customerCode}</span> — {data.customer.name}
@@ -103,6 +112,7 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
               % riêng của khách: <span className="text-foreground">{pct(data.customer.priceAdjustPct)}</span>
             </span>
           </Card>
+          )}
 
           <div className="mb-2 flex flex-wrap items-center gap-2 text-sm">
             <span className="font-medium">{data.result.rows.length} tuyến có giá bán</span>
@@ -115,7 +125,7 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
 
           {data.result.rows.length === 0 ? (
             <Alert tone="warning">
-              Không có tuyến nào{filterText && ` (${filterText})`} có giá bán tới {input.iso2} cho khách {data.customer.customerCode} hiệu lực ngày {viDate(input.date)}.{" "}
+              Không có tuyến nào{filterText && ` (${filterText})`} có giá bán tới {input.iso2} {general ? "theo giá chung" : `cho khách ${data.customer.customerCode}`} hiệu lực ngày {viDate(input.date)}.{" "}
               <Link href="/bang-gia" className="underline">
                 Xem kho bảng giá
               </Link>

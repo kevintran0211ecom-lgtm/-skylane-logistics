@@ -5,6 +5,7 @@ import { customers, priceGroups, routes } from "@/drizzle/schema";
 import { loadPricingCatalog } from "./catalog";
 import type { PackageInput, ServiceType } from "./engine";
 import { quoteSellRoutes, type SellQuoteResult } from "./sell-quote";
+import { GENERAL_PRICE_KH } from "./quote-input";
 
 export interface SellQuoteInput {
   customerCode: string;
@@ -25,11 +26,17 @@ export interface SellQuoteCustomerInfo {
   priceAdjustPct: string;
 }
 
-/** Giá bán mọi tuyến đang hoạt động cho 1 khách — cùng engine & thứ tự ưu tiên như khi tính vận đơn. */
+/**
+ * Giá bán mọi tuyến đang hoạt động cho 1 khách — cùng engine & thứ tự ưu tiên như khi tính vận đơn.
+ * customerCode = GENERAL_PRICE_KH → tra theo bảng giá chung (không khách, không nhóm, không %).
+ */
 export async function quoteSellForCustomer(
   input: SellQuoteInput,
 ): Promise<{ customer: SellQuoteCustomerInfo; result: SellQuoteResult } | { error: string }> {
-  const [c] = await db
+  const general = input.customerCode === GENERAL_PRICE_KH;
+  const [c] = general
+    ? [{ customerCode: GENERAL_PRICE_KH, name: "Giá chung", saleUserId: null, priceGroupCode: null, groupName: null, groupAdjustPct: null, priceAdjustPct: "0" }]
+    : await db
     .select({
       customerCode: customers.customerCode,
       name: customers.name,
@@ -43,7 +50,7 @@ export async function quoteSellForCustomer(
     .leftJoin(priceGroups, eq(priceGroups.code, customers.priceGroupCode))
     .where(eq(customers.customerCode, input.customerCode))
     .limit(1);
-  if (!c || (input.saleScope && c.saleUserId !== input.saleScope)) return { error: `Không tìm thấy khách hàng ${input.customerCode}.` };
+  if (!c || (!general && input.saleScope && c.saleUserId !== input.saleScope)) return { error: `Không tìm thấy khách hàng ${input.customerCode}.` };
 
   const routeRows = await db
     .select({ routeCode: routes.routeCode, supplierCode: routes.supplierCode })
@@ -61,7 +68,7 @@ export async function quoteSellForCustomer(
   const { saleUserId: _s, ...customer } = c;
   const result = quoteSellRoutes(
     catalog,
-    { customerCode: c.customerCode, priceGroupCode: c.priceGroupCode, groupAdjustPct: c.groupAdjustPct, priceAdjustPct: c.priceAdjustPct },
+    { customerCode: general ? "" : c.customerCode, priceGroupCode: c.priceGroupCode, groupAdjustPct: c.groupAdjustPct, priceAdjustPct: c.priceAdjustPct },
     routeRows,
     { iso2: input.iso2, date: input.date, packages: input.packages },
   );

@@ -45,6 +45,13 @@ describe("quoteSellRoutes", () => {
     expect(r.rows[0].routeCode).toBe("A"); // sắp xếp giá tăng dần
   });
 
+  it("lựa chọn Giá chung (không khách): luôn bảng giá chung, không áp %", () => {
+    const r = quoteSellRoutes(catalog, { customerCode: "", priceGroupCode: null, groupAdjustPct: null, priceAdjustPct: "0" }, routes, q);
+    expect(r.rows.find((x) => x.routeCode === "A")).toMatchObject({ scope: "DEFAULT", sellAmount: "200000", adjustPct: "0.00" });
+    expect(r.rows.find((x) => x.routeCode === "B")).toMatchObject({ scope: "DEFAULT", sellAmount: "300000" }); // không lấy giá riêng SKL1
+    expect(r.noSellPrice).toEqual(["D"]);
+  });
+
   it("vượt mốc cân → tuyến không phục vụ", () => {
     const r = quoteSellRoutes(catalog, { customerCode: "SKL9", priceGroupCode: null, groupAdjustPct: null, priceAdjustPct: "0" }, routes, { ...q, packages: [{ actualWeight: "3" }] });
     expect(r.unavailable.map((x) => x.routeCode)).toEqual(["B"]);
