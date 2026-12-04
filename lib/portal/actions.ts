@@ -2,6 +2,7 @@
 /** Server actions — CỔNG KHÁCH HÀNG */
 import { revalidatePath } from "next/cache";
 import { logAuthEvent } from "@/lib/audit/log";
+import { clearAlive, markAlive } from "@/lib/auth/alive";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
@@ -50,6 +51,7 @@ export async function portalSignIn(_p: ActionState, fd: FormData): Promise<Actio
   }
   await db.update(customerAccounts).set({ lastLoginAt: new Date().toISOString() }).where(eq(customerAccounts.id, data.user.id));
   await logAuthEvent(data.user.id, "Đăng nhập");
+  await markAlive("portal");
   redirect(acc.mustChange ? "/portal/doi-mat-khau" : "/portal");
 }
 
@@ -64,6 +66,7 @@ export async function portalSignOut() {
   if (s?.accountId) await logAuthEvent(s.accountId, "Đăng xuất");
   const supabase = await supabaseServer("portal");
   await supabase.auth.signOut({ scope: "local" });
+  await clearAlive("portal");
   redirect("/portal/dang-nhap");
 }
 
@@ -74,6 +77,7 @@ export async function portalIdleSignOut() {
   if (s?.accountId) await logAuthEvent(s.accountId, "Đăng xuất");
   const supabase = await supabaseServer("portal");
   await supabase.auth.signOut({ scope: "local" });
+  await clearAlive("portal");
   redirect("/portal/dang-nhap?het-han=1");
 }
 

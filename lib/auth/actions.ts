@@ -11,6 +11,7 @@ import { dbErrorMessage } from "@/lib/db/errors";
 import type { ActionState } from "@/lib/action-state";
 import { getAuthUser, guard, isCustomerAccount } from "./session";
 import { logAuthEvent } from "@/lib/audit/log";
+import { clearAlive, markAlive } from "./alive";
 
 export async function signIn(_p: ActionState, fd: FormData): Promise<ActionState> {
   const email = String(fd.get("email") ?? "").trim().toLowerCase();
@@ -24,6 +25,7 @@ export async function signIn(_p: ActionState, fd: FormData): Promise<ActionState
     return { ok: false, error: "Đây là tài khoản khách hàng — vui lòng đăng nhập tại Cổng khách hàng (/portal/dang-nhap)." };
   }
   if (data.user) await logAuthEvent(data.user.id, "Đăng nhập");
+  await markAlive("staff");
   const next = String(fd.get("next") ?? "");
   redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
 }
@@ -33,6 +35,7 @@ export async function signOut() {
   if (user) await logAuthEvent(user.id, "Đăng xuất");
   const supabase = await supabaseServer("staff");
   await supabase.auth.signOut({ scope: "local" });
+  await clearAlive("staff");
   redirect("/login");
 }
 
@@ -42,6 +45,7 @@ export async function idleSignOut() {
   if (user) await logAuthEvent(user.id, "Đăng xuất");
   const supabase = await supabaseServer("staff");
   await supabase.auth.signOut({ scope: "local" });
+  await clearAlive("staff");
   redirect("/login?het-han=1");
 }
 

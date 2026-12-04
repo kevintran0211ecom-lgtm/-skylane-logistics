@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { IDLE_KEY, IDLE_MINUTES, IDLE_WARN_SECONDS, idleSecondsLeft, isIdleExpired, type IdleScope } from "@/lib/auth/idle";
+import { IDLE_KEY, IDLE_MINUTES, IDLE_WARN_SECONDS, KEEPALIVE_EVERY_MS, KEEPALIVE_PATH, idleSecondsLeft, isIdleExpired, type IdleScope } from "@/lib/auth/idle";
 
 const EVENTS = ["pointerdown", "pointermove", "keydown", "wheel", "scroll", "touchstart"] as const;
 
@@ -44,6 +44,19 @@ export function IdleLogout({ scope, signOut }: { scope: IdleScope; signOut: () =
     write(key, last.current);
 
     let lastWrite = last.current;
+    let lastPing = last.current; // tải trang = server đã gia hạn
+    const loginUrl = scope === "staff" ? "/login?het-han=1" : "/portal/dang-nhap?het-han=1";
+    const ping = () => {
+      lastPing = Date.now();
+      fetch(KEEPALIVE_PATH[scope], { method: "POST", cache: "no-store", credentials: "same-origin" })
+        .then((r) => {
+          if (r.status === 401 && !done.current) {
+            done.current = true;
+            window.location.assign(loginUrl);
+          }
+        })
+        .catch(() => undefined);
+    };
     const touch = () => {
       const now = Date.now();
       last.current = now;
@@ -51,6 +64,8 @@ export function IdleLogout({ scope, signOut }: { scope: IdleScope; signOut: () =
         lastWrite = now;
         write(key, now);
       }
+      // Đang thao tác trên trang (không chuyển trang) → báo server để không bị tính là không hoạt động
+      if (now - lastPing > KEEPALIVE_EVERY_MS) ping();
     };
     const check = () => {
       if (done.current) return;

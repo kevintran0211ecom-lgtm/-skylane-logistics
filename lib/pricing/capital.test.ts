@@ -41,7 +41,8 @@ describe("Giá vốn", () => {
     // sửa % mốc cũ = áp lại đúng khoảng của mốc đó
     expect(pick(applyMarkupRange(M, "VNFZZXR", "2026-10-01", "2026-11-30", 9))).toEqual(["2026-10-01→2026-11-30:9", "2026-12-01→…:12.5"]);
     // tuyến khác không đổi; lỗi ngày
-    expect(applyMarkupRange(M, "VNFZZXR", "2026-12-05", null, 1).ok && applyMarkupRange(M, "VNFZZXR", "2026-12-05", null, 1).markups.some((m) => m.routeCode === "UPS" && m.pct === 5)).toBe(true);
+    const other = applyMarkupRange(M, "VNFZZXR", "2026-12-05", null, 1);
+    expect(other.ok && other.markups.some((m) => m.routeCode === "UPS" && m.pct === 5)).toBe(true);
     expect(pick(applyMarkupRange(M, "VNFZZXR", "2026-12-10", "2026-12-01", 1))).toBe("Ngày kết thúc phải sau ngày bắt đầu.");
   });
 });
