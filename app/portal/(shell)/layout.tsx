@@ -1,7 +1,8 @@
 import { Eye } from "lucide-react";
 import { PortalMobileNav, PortalSidebar } from "@/components/portal-sidebar";
 import { requirePortal } from "@/lib/portal/session";
-import { portalSignOut } from "@/lib/portal/actions";
+import { portalIdleSignOut, portalSignOut } from "@/lib/portal/actions";
+import { IdleLogout } from "@/components/idle-logout";
 
 export default async function PortalLayout({ children }: { children: React.ReactNode }) {
   const s = await requirePortal();
@@ -24,6 +25,7 @@ export default async function PortalLayout({ children }: { children: React.React
         <PortalMobileNav />
         {children}
       </main>
+      {!s.viewAs && <IdleLogout scope="portal" signOut={portalIdleSignOut} />}
     </div>
   );
 }

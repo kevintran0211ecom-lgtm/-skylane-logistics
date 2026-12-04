@@ -36,6 +36,15 @@ export async function signOut() {
   redirect("/login");
 }
 
+/** Tự đăng xuất do không hoạt động quá lâu (components/idle-logout.tsx) */
+export async function idleSignOut() {
+  const user = await getAuthUser().catch(() => null);
+  if (user) await logAuthEvent(user.id, "Đăng xuất");
+  const supabase = await supabaseServer("staff");
+  await supabase.auth.signOut({ scope: "local" });
+  redirect("/login?het-han=1");
+}
+
 // =============================================================================
 // Quản lý người dùng (Admin)
 // =============================================================================

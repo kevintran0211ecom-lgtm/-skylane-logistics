@@ -67,6 +67,16 @@ export async function portalSignOut() {
   redirect("/portal/dang-nhap");
 }
 
+/** Tự đăng xuất cổng khách do không hoạt động quá lâu */
+export async function portalIdleSignOut() {
+  const s = await getPortalSession();
+  if (s?.viewAs) return; // nhân viên xem như khách: không áp dụng ở đây
+  if (s?.accountId) await logAuthEvent(s.accountId, "Đăng xuất");
+  const supabase = await supabaseServer("portal");
+  await supabase.auth.signOut({ scope: "local" });
+  redirect("/portal/dang-nhap?het-han=1");
+}
+
 export async function changePortalPassword(_p: ActionState, fd: FormData): Promise<ActionState> {
   const s = await getPortalSession();
   if (!s || !s.accountId) return { ok: false, error: s?.viewAs ? "Nhân viên không đổi mật khẩu thay khách được." : "Phiên đăng nhập hết hạn." };

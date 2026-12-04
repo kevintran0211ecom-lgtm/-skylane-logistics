@@ -3,6 +3,8 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { TabBar } from "@/components/tab-bar";
 import { NAV_ITEMS, navAllowed } from "@/components/nav";
 import { requirePage } from "@/lib/auth/session";
+import { idleSignOut } from "@/lib/auth/actions";
+import { IdleLogout } from "@/components/idle-logout";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requirePage();
@@ -16,6 +18,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </Suspense>
         {children}
       </main>
+      <IdleLogout scope="staff" signOut={idleSignOut} />
     </div>
   );
 }
