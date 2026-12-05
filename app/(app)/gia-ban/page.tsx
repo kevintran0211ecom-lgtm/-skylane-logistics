@@ -78,7 +78,6 @@ export default async function SellQuotePage({ searchParams }: { searchParams: Pr
         <p className="mt-2 text-xs text-muted-foreground">
           Hàng nhiều kiện: bấm “Kích thước thông tin”.
           {showCost && " Giá gốc và lợi nhuận lấy theo bảng giá gốc chung của chính tuyến đó (tuyến chỉ định = tuyến vận chuyển)."}
-          {showBiz && " Giá vốn = giá gốc của tuyến + % nâng (làm tròn lên 1.000đ); Lợi nhuận kinh doanh = giá bán − giá vốn."}
         </p>
       </Card>
 

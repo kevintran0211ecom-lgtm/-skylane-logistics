@@ -47,7 +47,7 @@ export default async function CapitalQuotePage({ searchParams }: { searchParams:
 
   return (
     <>
-      <PageHeader title="Tra cứu giá vốn" description="Giá vốn mọi tuyến tới điểm đến: giá gốc + % nâng của tuyến (làm tròn lên 1.000đ). Lợi nhuận kinh doanh = giá bán − giá vốn." />
+      <PageHeader title="Tra cứu giá vốn" />
 
       <Card className="mb-5 p-4">
         <QuoteForm
@@ -57,7 +57,7 @@ export default async function CapitalQuotePage({ searchParams }: { searchParams:
           noSupplier={!showCost}
           autoFocus={!input}
         />
-        <p className="mt-2 text-xs text-muted-foreground">Hàng nhiều kiện: bấm “Kích thước thông tin”. Mỗi tuyến tự áp DIM, cách tính cân và quy tắc làm tròn riêng; % nâng lấy theo ngày áp giá.</p>
+        <p className="mt-2 text-xs text-muted-foreground">Hàng nhiều kiện: bấm “Kích thước thông tin”. Mỗi tuyến tự áp DIM, cách tính cân và quy tắc làm tròn riêng.</p>
       </Card>
 
       {error && <Alert tone="danger">{error}</Alert>}
@@ -97,7 +97,7 @@ export default async function CapitalQuotePage({ searchParams }: { searchParams:
                     </TD>
                     <TD className="text-right tabular-nums font-medium">{formatKg(r.chargeableWeight)} kg</TD>
                     <TD className="text-right tabular-nums">{r.unit !== null ? formatMoney(r.unit) : <span className="text-xs text-muted-foreground">Trọn mốc</span>}</TD>
-                    <TD className="bg-primary/5 text-right text-base font-semibold tabular-nums text-primary" title={`+${r.pct ?? 0}%`}>
+                    <TD className="bg-primary/5 text-right text-base font-semibold tabular-nums text-primary" title={showCost ? `+${r.pct ?? 0}%` : undefined}>
                       {formatMoney(r.capital)}
                       {i === 0 && <Badge tone="success" className="ml-2 align-middle">Thấp nhất</Badge>}
                     </TD>

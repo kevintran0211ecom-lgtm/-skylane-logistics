@@ -320,7 +320,7 @@ function setCapital(S, o) {
 const seeCost = () => can("money.cost");
 const bprofitOf = (o) => CAP.businessProfit(o.sell, o.capital);
 const BP_LABEL = () => (seeCost() ? "LN kinh doanh" : "Lợi nhuận kinh doanh");
-const capCell = (o) => o.capital == null ? '<span class="muted">—</span>' : `<span class="num ${o.capitalOv ? "font-semibold" : ""}" ${o.capitalOv ? 'style="color:#b45309" title="Giá vốn sửa tay"' : `title="Giá gốc + ${o.capitalPct ?? 0}% (tuyến ${esc(o.assigned || o.route)}), làm tròn lên 1.000đ"`}>${money(o.capital)}</span>`;
+const capCell = (o) => o.capital == null ? '<span class="muted">—</span>' : `<span class="num ${o.capitalOv ? "font-semibold" : ""}" ${o.capitalOv ? 'style="color:#b45309" title="Giá vốn sửa tay"' : (seeCost() ? `title="Giá gốc + ${o.capitalPct ?? 0}% (tuyến ${esc(rName(o.assigned || o.route))}), làm tròn lên 1.000đ"` : "")}>${money(o.capital)}</span>`;
 const pnum = (v) => v == null ? '<span class="muted">—</span>' : `<b style="color:${v < 0 ? "#dc2626" : "#047857"}">${money(v)}</b>`;
 function nextNo(S, prefix, day, fmt) {
   const k = `${prefix}|${day}`;
@@ -1748,7 +1748,7 @@ function vCapitalQuote() {
   const q = ui.quote, res = q.ran ? runQuote() : null;
   const inpt = res && !res.error ? res.input : null;
   const rows = !inpt ? [] : res.rows.map((x) => { const pct = CAP.markupFor(S.capMarkups, x.r.code, inpt.date); return { ...x, pct, unit: x.qv.unitPrice ? Math.round(Number(x.qv.unitPrice) * (1 + (pct ?? 0) / 100)) : null, cap: CAP.capitalFromCost(x.qv.amount, pct) }; }).sort((a, b) => a.cap - b.cap);
-  return head("Tra cứu giá vốn", "Giá vốn mọi tuyến tới điểm đến: giá gốc + % nâng của tuyến (làm tròn lên 1.000đ). Lợi nhuận kinh doanh = giá bán − giá vốn.") + `
+  return head("Tra cứu giá vốn", "") + `
   ${quoteFormHtml(false)}
   ${!res ? "" : res.error ? `<div class="card p-3" style="color:#dc2626">${esc(res.error)}</div>` : `
   <p class="mb-2 text-sm"><b>${rows.length} tuyến phù hợp</b> <span class="muted">→ ${inpt.iso2} · ${inpt.pieces} kiện · ${kg(inpt.totalActual)} kg · áp giá ngày ${V.viDate(inpt.date)}</span></p>
