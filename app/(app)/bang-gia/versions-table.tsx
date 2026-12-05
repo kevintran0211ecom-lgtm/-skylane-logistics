@@ -25,7 +25,8 @@ export function VersionsTable(props: { rows: VersionRow[]; total: number; page: 
         header: "Tuyến",
         cell: ({ row }) => (
           <Link href={`/bang-gia/${row.original.id}`} className="font-medium hover:underline">
-            {row.original.routeCode} <span className="text-xs font-normal text-muted-foreground">{row.original.serviceType}</span>
+            <span title={row.original.routeName !== row.original.routeCode ? `Mã tuyến: ${row.original.routeCode}` : undefined}>{row.original.routeName ?? row.original.routeCode}</span>{" "}
+            <span className="text-xs font-normal text-muted-foreground">{row.original.serviceType}</span>
             {row.original.priceKind === "SELL" && row.original.routeCustomerName && (
               <span className="block text-xs font-normal text-sky-700" title="Tên tuyến khách thấy">
                 Khách thấy: {row.original.routeCustomerName}

@@ -22,6 +22,7 @@ import { boxAt, colFromEvent, CopyBox, type CopyBoxState } from "@/components/co
 import type { CopyColumns } from "@/lib/copy-box";
 import { viDate } from "@/lib/pricing/versioning";
 import { formatKg } from "@/lib/labels";
+import { routeNameOf } from "@/lib/catalog/route-name";
 import { cn, formatMoney } from "@/lib/utils";
 import { BulkEditForm } from "./bulk-edit-form";
 import { ExportDialog } from "./export-dialog";
@@ -59,6 +60,8 @@ export function OrdersView(props: {
   routes: RouteOption[];
   /** Mã tuyến → tên khách thấy (chỉ tuyến đã đặt tên cho khách) */
   routeLabels: Record<string, string>;
+  /** Mã tuyến → tên tuyến nội bộ (mọi tuyến) — hiển thị thay mã */
+  routeNames: Record<string, string>;
   customers: CustomerOption[];
   /** Gợi ý lọc nhanh: khách hàng (phạm vi được xem), tuyến chỉ định, điểm đến */
   quick: { customers: [string, string][]; routes: [string, string][]; iso2: [string, string][]; sales: [string, string][] };
@@ -114,6 +117,8 @@ export function OrdersView(props: {
   const closeBox = useCallback(() => setBox(null), []);
   /** Cột sao chép được — khóa trùng id cột của bảng (DataTable gắn data-col) */
   const bpLabel = perms.showCost ? "LN kinh doanh" : "Lợi nhuận kinh doanh";
+  const routeLabels = props.routeLabels;
+  const routeNames = props.routeNames;
   const copyCols = useMemo<CopyColumns<OrderRow>>(
     () => ({
       bill: { label: "Mã vận đơn", get: (o) => o.billCode },
@@ -121,7 +126,8 @@ export function OrdersView(props: {
       customer: { label: "Mã KH", get: (o) => o.customerCode },
       customerName: { label: "Tên khách hàng", get: (o) => o.customerName },
       saleName: { label: "Sale", get: (o) => o.saleName ?? "" },
-      route: { label: "Tuyến", get: (o) => routeLabels[o.routeCode] ?? o.routeCode },
+      route: { label: "Tuyến", get: (o) => routeNameOf(routeNames, o.routeCode) },
+      assigned: { label: "Tuyến chỉ định", get: (o) => routeNameOf(routeNames, o.assignedRouteCode) },
       iso2: { label: "Điểm đến", get: (o) => o.destinationIso2 },
       status: { label: "Trạng thái", get: (o) => o.status },
       receiver: { label: "Người nhận", get: (o) => o.receiverName },
@@ -148,10 +154,9 @@ export function OrdersView(props: {
         : {}),
       debt: { label: "Công nợ", get: (o) => o.debtStatus },
     }),
-    [perms.showMoney, perms.showCost, bpLabel],
+    [perms.showMoney, perms.showCost, bpLabel, routeNames],
   );
 
-  const routeLabels = props.routeLabels;
   const columns = useMemo<ColumnDef<OrderRow, unknown>[]>(() => {
     const m = (meta: ColumnMeta) => meta;
     const right = (sortKey: string) => m({ sortKey, align: "right" });
@@ -176,13 +181,13 @@ export function OrdersView(props: {
         id: "route", header: "Tuyến vận chuyển",
         meta: m({ sortKey: "routeCode" }),
         cell: ({ row: { original: o } }) => {
+          const name = routeNameOf(routeNames, o.routeCode);
           const label = routeLabels[o.routeCode];
-          return label ? (
-            <span className="whitespace-nowrap font-medium text-sky-700" title={`Tên khách thấy · mã tuyến thật: ${o.routeCode}`}>
-              {label}
+          const tip = [name !== o.routeCode && `Mã tuyến: ${o.routeCode}`, label && `Khách thấy: ${label}`].filter(Boolean).join(" · ");
+          return (
+            <span className="whitespace-nowrap" title={tip || undefined}>
+              {name}
             </span>
-          ) : (
-            <span className="whitespace-nowrap">{o.routeCode}</span>
           );
         },
       },
@@ -191,7 +196,7 @@ export function OrdersView(props: {
         meta: m({ sortKey: "assignedRouteCode" }),
         cell: ({ row: { original: o } }) => (
           <span className={cn("whitespace-nowrap", o.assignedRouteCode !== o.routeCode && "font-medium text-amber-700")} title={o.assignedRouteCode !== o.routeCode ? "Khác tuyến vận chuyển — giá gốc & cân xuất theo tuyến này" : "Như tuyến vận chuyển"}>
-            {o.assignedRouteCode}
+            {routeNameOf(routeNames, o.assignedRouteCode)}
           </span>
         ),
       },
@@ -310,7 +315,7 @@ export function OrdersView(props: {
           ] satisfies ColumnDef<OrderRow, unknown>[])
         : []),
     ];
-  }, [perms, routeLabels, bpLabel]);
+  }, [perms, routeLabels, routeNames, bpLabel]);
 
   const selTotals = sumOrders(pickedRows);
   const filtered = !!(filter.q || filter.from || filter.to || filter.status || filter.cust || filter.asg || filter.iso2 || filter.sale);

@@ -25,7 +25,7 @@ export function RouteName({ code, label = code, note, title }: { code: string; l
         {label}
         <StickyNote className="size-3.5 text-amber-600" aria-label="Có ghi chú" />
       </button>
-      <Dialog open={open} onOpenChange={setOpen} title={`Ghi chú tuyến ${code}`} className="max-w-lg">
+      <Dialog open={open} onOpenChange={setOpen} title={`Ghi chú tuyến ${label}`} className="max-w-lg">
         <p className="whitespace-pre-wrap rounded-md border bg-muted/40 p-3 text-sm">{text}</p>
       </Dialog>
     </>

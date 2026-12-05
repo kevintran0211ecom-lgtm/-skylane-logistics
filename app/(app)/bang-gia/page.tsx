@@ -53,7 +53,7 @@ export default async function PricingPage({ searchParams }: { searchParams: Prom
           <option value="">Tất cả tuyến</option>
           {routes.map((r) => (
             <option key={r.routeCode} value={r.routeCode}>
-              {r.routeCode}
+              {r.name || r.routeCode}
             </option>
           ))}
         </NativeSelect>

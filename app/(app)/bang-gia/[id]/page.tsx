@@ -31,7 +31,7 @@ export default async function VersionDetailPage({ params }: { params: Promise<{ 
       <Link href="/bang-gia" className={buttonVariants({ variant: "link", className: "mb-2 h-auto px-0" })}>
         <ArrowLeft /> Kho bảng giá
       </Link>
-      <PageHeader title={`#${v.id} · ${v.routeCode}`} description={v.name} actions={
+      <PageHeader title={`#${v.id} · ${v.routeName ?? v.routeCode}`} description={v.name} actions={
           can(user.role, "pricing.manage") ? (
             v.status === "DRAFT" ? <VersionActions id={v.id} status={v.status} /> : <CancelButton kind="version" id={String(v.id)} active={v.status === "ACTIVE"} size="default" />
           ) : undefined
@@ -57,6 +57,7 @@ export default async function VersionDetailPage({ params }: { params: Promise<{ 
           <Info label="Hiệu lực từ">{viDate(v.effectiveFrom)}</Info>
           <Info label="Hiệu lực đến">{v.effectiveTo ? viDate(v.effectiveTo) : "Không thời hạn"}</Info>
           <Info label="Dịch vụ">{v.serviceType}</Info>
+          {v.routeName && v.routeName !== v.routeCode && <Info label="Mã tuyến">{v.routeCode}</Info>}
           <Info label="Tiền tệ">{currency}</Info>
           {v.priceKind === "SELL" && (
             <div className="col-span-full">

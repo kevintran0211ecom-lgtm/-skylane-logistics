@@ -26,6 +26,8 @@ const versionColumns = {
   inactiveReason: pricingVersions.inactiveReason,
   id: pricingVersions.id,
   routeCode: pricingVersions.routeCode,
+  /** Tên tuyến nội bộ (Danh mục) — hiển thị thay mã tuyến */
+  routeName: routes.name,
   serviceType: routes.serviceType,
   /** Tên tuyến khách thấy (giá bán) — trống = mã tuyến */
   routeCustomerName: routes.customerName,

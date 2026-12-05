@@ -9,6 +9,8 @@ import { formatMoney } from "@/lib/utils";
 import { can } from "@/lib/auth/permissions";
 import { requirePage } from "@/lib/auth/session";
 import { getRouteNotes, listSuppliers } from "@/lib/catalog/queries";
+import { getRouteNames } from "@/lib/catalog/route-alias-server";
+import { routeNameOf } from "@/lib/catalog/route-name";
 import { RouteName } from "@/components/route-name";
 import { QuoteForm } from "../bao-gia/quote-form";
 
@@ -23,11 +25,12 @@ export default async function CapitalQuotePage({ searchParams }: { searchParams:
   const sp = await searchParams;
   const { input, error } = parseQuoteInput(sp, todaySaigon());
   const supplierCode = showCost ? input?.supplierCode : undefined;
-  const [result, markups, suppliers, notes] = await Promise.all([
+  const [result, markups, suppliers, notes, names] = await Promise.all([
     input ? quoteCostRoutes({ iso2: input.iso2, packages: input.packages, date: input.date, supplierCode, serviceType: input.serviceType }) : null,
     listMarkups(),
     showCost ? listSuppliers() : [],
     getRouteNotes(),
+    getRouteNames(),
   ]);
   const rows =
     result && input
@@ -86,7 +89,7 @@ export default async function CapitalQuotePage({ searchParams }: { searchParams:
                   <TR key={r.routeCode} className={i === 0 ? "bg-emerald-50/60 dark:bg-emerald-950/20" : undefined}>
                     <TD className="text-muted-foreground tabular-nums">{i + 1}</TD>
                     <TD>
-                      <RouteName code={r.routeCode} note={notes[r.routeCode]} />
+                      <RouteName code={r.routeCode} label={routeNameOf(names, r.routeCode)} note={notes[r.routeCode]} />
                       {showCost && r.supplierCode && <span className="block text-xs text-muted-foreground">NCC: {r.supplierCode}</span>}
                     </TD>
                     <TD>

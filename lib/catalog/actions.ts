@@ -1,5 +1,7 @@
 "use server";
 
+import { validateRouteName } from "./route-name";
+
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { db } from "@/lib/db";
@@ -131,8 +133,11 @@ export async function saveRoute(_prev: ActionState, formData: FormData): Promise
   const d = parsed.data;
   const aliasErr = await customerNameError(d.customerName, d.routeCode);
   if (aliasErr) return { ok: false, error: aliasErr, fieldErrors: { customerName: aliasErr } };
+  // Tên tuyến là thứ hiển thị khắp hệ thống nội bộ → không được trùng tên / mã tuyến khác
+  const nameErr = validateRouteName(d.name, d.routeCode, await db.select({ routeCode: routes.routeCode, name: routes.name }).from(routes));
+  if (nameErr) return { ok: false, error: nameErr, fieldErrors: { name: nameErr } };
   const values = {
-    name: d.name,
+    name: d.name.trim().replace(/\s+/g, " "),
     customerName: d.customerName?.trim().replace(/\s+/g, " ") || null,
     supplierCode: d.supplierCode,
     serviceType: d.serviceType,
@@ -156,8 +161,8 @@ export async function saveRoute(_prev: ActionState, formData: FormData): Promise
     if (e instanceof Error && e.message === "NOT_FOUND") return { ok: false, error: `Không tìm thấy tuyến ${d.routeCode}.` };
     return { ok: false, error: dbErrorMessage(e) };
   }
-  revalidatePath("/tuyen");
-  revalidatePath("/bang-gia");
+  // Tên tuyến hiện ở mọi trang nội bộ → làm mới toàn bộ
+  revalidatePath("/", "layout");
   return { ok: true, message: d.mode === "create" ? `Đã thêm tuyến ${d.routeCode}.` : `Đã cập nhật tuyến ${d.routeCode}.` };
 }
 

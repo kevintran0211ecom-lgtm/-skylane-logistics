@@ -54,7 +54,7 @@ export function CreateOrderForm({ routes, customers, onDone }: { routes: RouteOp
             </option>
             {routes.map((r) => (
               <option key={r.code} value={r.code}>
-                {r.customerName || r.code} ({r.serviceType})
+                {r.name || r.code} ({r.serviceType})
               </option>
             ))}
           </NativeSelect>
@@ -64,7 +64,7 @@ export function CreateOrderForm({ routes, customers, onDone }: { routes: RouteOp
             <option value="">{route ? `Như tuyến vận chuyển (${route})` : "Như tuyến vận chuyển"}</option>
             {routes.map((r) => (
               <option key={r.code} value={r.code}>
-                {r.code} ({r.serviceType})
+                {r.name || r.code} ({r.serviceType})
               </option>
             ))}
           </NativeSelect>

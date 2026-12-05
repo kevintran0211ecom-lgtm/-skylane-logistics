@@ -4,7 +4,7 @@ import { can } from "@/lib/auth/permissions";
 import { listDrafts, type DraftStatus } from "@/lib/orders/drafts-service";
 import { listActiveRoutes, listOrderCustomers } from "@/lib/orders/queries";
 import { DraftsView } from "./drafts-view";
-import { getRouteLabelRecord } from "@/lib/catalog/route-alias-server";
+import { getRouteLabelRecord, getRouteNames } from "@/lib/catalog/route-alias-server";
 
 export const metadata = { title: "Đơn hàng dự báo — SkyLane" };
 const PAGE_SIZE = 50;
@@ -16,11 +16,12 @@ export default async function DraftsPage({ searchParams }: { searchParams: Promi
   const page = Math.max(1, Number(sp.page) || 1);
   const status = STATUSES.includes(sp.status as DraftStatus) ? (sp.status as DraftStatus) : "CHO_XAC_NHAN";
   const customerCode = sp.kh?.trim().toUpperCase() || undefined;
-  const [list, routes, customers, routeLabels] = await Promise.all([
+  const [list, routes, customers, routeLabels, routeNames] = await Promise.all([
     listDrafts({ status, q: sp.q, customerCode, saleUserId: user.saleScope, page, pageSize: PAGE_SIZE }),
     listActiveRoutes(),
     listOrderCustomers(user.saleScope),
     getRouteLabelRecord(),
+    getRouteNames(),
   ]);
   return (
     <>
@@ -37,6 +38,7 @@ export default async function DraftsPage({ searchParams }: { searchParams: Promi
         pageSize={PAGE_SIZE}
         routes={routes}
         routeLabels={routeLabels}
+        routeNames={routeNames}
         customers={customers.map((c) => ({ code: c.code, name: c.name, hasSync: !!c.syncConfig?.url, sheetUrl: c.syncConfig?.url ?? null }))}
         canManage={can(user.role, "drafts.manage")}
         canCreate={can(user.role, "drafts.create")}

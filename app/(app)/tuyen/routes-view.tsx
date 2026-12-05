@@ -22,8 +22,8 @@ export function RoutesView({ rows, suppliers, canManage }: { rows: RouteRow[]; s
 
   const columns = useMemo<ColumnDef<RouteRow, unknown>[]>(
     () => [
-      { header: "Mã tuyến", cell: ({ row }) => <span className="font-medium">{row.original.routeCode}</span> },
-      { header: "Tên tuyến", accessorKey: "name" },
+      { header: "Tên tuyến", cell: ({ row }) => <span className="font-medium">{row.original.name}</span> },
+      { header: "Mã tuyến", cell: ({ row }) => <span className="text-muted-foreground">{row.original.routeCode}</span> },
       {
         id: "customerName",
         header: "Khách thấy",
@@ -90,7 +90,7 @@ export function RoutesView({ rows, suppliers, canManage }: { rows: RouteRow[]; s
       <Dialog
         open={editing !== null}
         onOpenChange={(o) => !o && setEditing(null)}
-        title={editing === "new" ? "Thêm tuyến vận chuyển" : `Sửa tuyến ${editing?.routeCode ?? ""}`}
+        title={editing === "new" ? "Thêm tuyến vận chuyển" : `Sửa tuyến ${editing?.name || editing?.routeCode || ""}`}
         className="max-w-xl"
       >
         {editing !== null && (
@@ -123,8 +123,8 @@ function RouteForm({ row, suppliers, onDone }: { row: RouteRow | null; suppliers
         <Field label="Mã tuyến *" htmlFor="routeCode" error={err.routeCode} hint={row ? "Không đổi được mã" : "Trùng tên cụm tuyến trong file bảng giá, VD: VNFZZXR"}>
           <Input id="routeCode" name="routeCode" defaultValue={row?.routeCode} readOnly={!!row} required autoFocus={!row} />
         </Field>
-        <Field label="Tên tuyến *" htmlFor="name" error={err.name}>
-          <Input id="name" name="name" defaultValue={row?.name} required />
+        <Field label="Tên tuyến *" htmlFor="name" error={err.name} hint="Hiển thị ở mọi trang nội bộ (bảng giá, tra giá, vận đơn, tuyến chỉ định) — đổi tên là mọi nơi đổi theo">
+          <Input id="name" name="name" defaultValue={row?.name} required maxLength={80} />
         </Field>
         <Field label="Tên tuyến hiển thị cho khách" htmlFor="customerName" error={err.customerName} hint="Khách (cổng khách hàng, bảng kê) thấy tên này thay mã tuyến thật. Để trống = hiện mã tuyến.">
           <Input id="customerName" name="customerName" defaultValue={row?.customerName ?? ""} maxLength={60} placeholder="VD: Express US" />

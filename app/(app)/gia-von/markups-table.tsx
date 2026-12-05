@@ -15,7 +15,7 @@ const pctText = (v: string | number) => `+${Number(v).toLocaleString("vi-VN")}%`
 const pctInput = (v: string | number) => String(Number(v)).replace(".", ",");
 
 /** Giá vốn: % nâng theo tuyến giá gốc, theo khoảng thời gian; lịch sử gọn theo tuyến (mở / thu gọn), sửa / xóa % các mốc cũ */
-export function MarkupsTable({ routes, markups, today, canEdit }: { routes: { code: string; service: string }[]; markups: Markup[]; today: string; canEdit: boolean }) {
+export function MarkupsTable({ routes, markups, today, canEdit }: { routes: { code: string; name: string; service: string }[]; markups: Markup[]; today: string; canEdit: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState<Set<string>>(new Set());
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -67,7 +67,7 @@ export function MarkupsTable({ routes, markups, today, canEdit }: { routes: { co
                   <TD>
                     <span className="inline-flex items-center gap-1 font-medium">
                       {isOpen ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                      {r.code}
+                      <span title={r.name !== r.code ? `Mã tuyến: ${r.code}` : undefined}>{r.name}</span>
                     </span>
                   </TD>
                   <TD>
@@ -129,7 +129,7 @@ export function MarkupsTable({ routes, markups, today, canEdit }: { routes: { co
                                 variant="ghost"
                                 disabled={pending}
                                 title="Xóa mốc — khoảng này về 0%"
-                                onClick={() => confirm(`Xóa mốc ${viDate(m.effectiveFrom)} của ${r.code}? Khoảng này sẽ về 0%.`) && run(() => deleteMarkupAction(m.id))}
+                                onClick={() => confirm(`Xóa mốc ${viDate(m.effectiveFrom)} của ${r.name}? Khoảng này sẽ về 0%.`) && run(() => deleteMarkupAction(m.id))}
                               >
                                 Xóa
                               </Button>

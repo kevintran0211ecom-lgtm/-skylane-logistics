@@ -20,7 +20,7 @@ export default async function CapitalMarkupsPage() {
         description="% nâng theo tuyến giá gốc: Giá vốn = giá gốc × (1 + %), làm tròn lên 1.000đ. Đơn chưa khóa giá tự tính lại khi đổi %; đơn đã khóa giữ nguyên giá vốn cũ."
       />
       <MarkupsTable
-        routes={routes.filter((r) => r.isActive || used.has(r.routeCode)).map((r) => ({ code: r.routeCode, service: r.serviceType }))}
+        routes={routes.filter((r) => r.isActive || used.has(r.routeCode)).map((r) => ({ code: r.routeCode, name: r.name || r.routeCode, service: r.serviceType }))}
         markups={markups.map((m) => ({ ...m, pct: String(m.pct) }))}
         today={todaySaigon()}
         canEdit={can(user.role, "pricing.manage")}
