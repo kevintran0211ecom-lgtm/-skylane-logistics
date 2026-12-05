@@ -126,7 +126,7 @@ export function OrdersView(props: {
       customer: { label: "Mã KH", get: (o) => o.customerCode },
       customerName: { label: "Tên khách hàng", get: (o) => o.customerName },
       saleName: { label: "Sale", get: (o) => o.saleName ?? "" },
-      route: { label: "Tuyến", get: (o) => routeNameOf(routeNames, o.routeCode) },
+      route: { label: "Tuyến", get: (o) => routeLabels[o.routeCode] ?? o.routeCode },
       assigned: { label: "Tuyến chỉ định", get: (o) => routeNameOf(routeNames, o.assignedRouteCode) },
       iso2: { label: "Điểm đến", get: (o) => o.destinationIso2 },
       status: { label: "Trạng thái", get: (o) => o.status },
@@ -181,12 +181,12 @@ export function OrdersView(props: {
         id: "route", header: "Tuyến vận chuyển",
         meta: m({ sortKey: "routeCode" }),
         cell: ({ row: { original: o } }) => {
+          // Tuyến vận chuyển = tuyến báo khách → hiện tên khách thấy (chưa đặt → mã tuyến)
+          const label = routeLabels[o.routeCode] ?? o.routeCode;
           const name = routeNameOf(routeNames, o.routeCode);
-          const label = routeLabels[o.routeCode];
-          const tip = [name !== o.routeCode && `Mã tuyến: ${o.routeCode}`, label && `Khách thấy: ${label}`].filter(Boolean).join(" · ");
           return (
-            <span className="whitespace-nowrap" title={tip || undefined}>
-              {name}
+            <span className="whitespace-nowrap" title={label !== name ? `Tên tuyến nội bộ: ${name}` : undefined}>
+              {label}
             </span>
           );
         },

@@ -86,7 +86,7 @@ export function DraftsView(props: {
       bill: { label: "Mã vận đơn", get: (d) => d.billCode },
       tracking: { label: "Tracking", get: (d) => d.data.trackingNumber },
       customer: { label: "Mã KH", get: (d) => d.customerCode },
-      route: { label: "Tuyến", get: (d) => routeNameOf(props.routeNames, d.data.routeCode) },
+      route: { label: "Tuyến", get: (d) => routeLabelOf(props.routeLabels, d.data.routeCode) },
       iso2: { label: "Điểm đến", get: (d) => d.data.destinationIso2 },
       receiver: { label: "Người nhận", get: (d) => d.data.receiverName },
       pkgs: { label: "Số kiện", get: (d) => d.data.packages.length },
@@ -145,8 +145,8 @@ export function DraftsView(props: {
         cell: ({ row: { original: d } }) => {
           const label = routeLabelOf(props.routeLabels, d.data.routeCode);
           return (
-            <span className="whitespace-nowrap" title={label !== d.data.routeCode ? `Khách thấy: ${label}` : undefined}>
-              {routeNameOf(props.routeNames, d.data.routeCode)}
+            <span className="whitespace-nowrap" title={label !== routeNameOf(props.routeNames, d.data.routeCode) ? `Tên tuyến nội bộ: ${routeNameOf(props.routeNames, d.data.routeCode)}` : undefined}>
+              {label}
             </span>
           );
         },

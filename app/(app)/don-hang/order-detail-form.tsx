@@ -132,8 +132,8 @@ export function OrderDetailForm({
           <NativeSelect id="od-routeCode" name={name("routeCode")} defaultValue={o.routeCode} disabled={!can("routeCode")}>
             {!routes.some((r) => r.code === o.routeCode) && <option value={o.routeCode}>{o.routeCode}</option>}
             {routes.map((r) => (
-              <option key={r.code} value={r.code} title={r.customerName ? `Khách thấy: ${r.customerName}` : undefined}>
-                {r.name || r.code} ({r.serviceType})
+              <option key={r.code} value={r.code} title={`Tên tuyến nội bộ: ${r.name || r.code}`}>
+                {r.customerName || r.code} ({r.serviceType})
               </option>
             ))}
           </NativeSelect>

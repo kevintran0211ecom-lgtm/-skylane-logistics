@@ -53,15 +53,15 @@ export function CreateOrderForm({ routes, customers, onDone }: { routes: RouteOp
               — Chọn —
             </option>
             {routes.map((r) => (
-              <option key={r.code} value={r.code}>
-                {r.name || r.code} ({r.serviceType})
+              <option key={r.code} value={r.code} title={`Tên tuyến nội bộ: ${r.name || r.code}`}>
+                {r.customerName || r.code} ({r.serviceType})
               </option>
             ))}
           </NativeSelect>
         </Field>
         <Field label="Tuyến chỉ định" htmlFor="assignedRouteCode" error={err.assignedRouteCode} hint="Tính cân xuất & giá gốc">
           <NativeSelect id="assignedRouteCode" name="assignedRouteCode" defaultValue="">
-            <option value="">{route ? `Như tuyến vận chuyển (${route})` : "Như tuyến vận chuyển"}</option>
+            <option value="">{route ? `Như tuyến vận chuyển (${routes.find((r) => r.code === route)?.name || route})` : "Như tuyến vận chuyển"}</option>
             {routes.map((r) => (
               <option key={r.code} value={r.code}>
                 {r.name || r.code} ({r.serviceType})

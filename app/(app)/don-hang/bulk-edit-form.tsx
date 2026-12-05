@@ -105,8 +105,8 @@ export function BulkEditForm({
     </option>
   ));
   const customerRouteOptions = routes.map((r) => (
-    <option key={r.code} value={r.code}>
-      {r.name || r.code} ({r.serviceType})
+    <option key={r.code} value={r.code} title={`Tên tuyến nội bộ: ${r.name || r.code}`}>
+      {r.customerName || r.code} ({r.serviceType})
     </option>
   ));
 
